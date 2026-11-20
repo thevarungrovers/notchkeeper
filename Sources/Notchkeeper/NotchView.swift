@@ -6,7 +6,7 @@ enum NotchStyle {
     static let earWidth: CGFloat = 34
     static let expandedWidth: CGFloat = 400
     static let rowHeight: CGFloat = 48
-    static let maxVisibleRows = 6
+    static let maxVisibleRows = 4
     static let listBottomPadding: CGFloat = 8
     static let cornerRadius: CGFloat = 10
 
