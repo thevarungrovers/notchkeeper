@@ -134,6 +134,15 @@ are in the Settings window. Everything else is small and in one place:
   (`maxAge`, refresh interval) and `NotchController.swift` (hover poll,
   collapse delay, auto-expand hold).
 
+## Versioning
+
+The version lives in the [`VERSION`](VERSION) file, and `build.sh` writes it
+into the app, where it shows in Settings and in Finder's Get Info. The build
+number is the git commit count. To release a version:
+
+1. Update `VERSION` and add a section to [`CHANGELOG.md`](CHANGELOG.md).
+2. Commit, then tag the commit: `git tag v0.3.0 && git push --tags`.
+
 ## Uninstall
 
 Turn off **Open at login** first, then:

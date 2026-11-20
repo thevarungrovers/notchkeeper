@@ -1,0 +1,25 @@
+# Changelog
+
+Notchkeeper uses [semantic versioning](https://semver.org): the middle number
+goes up for new features, the last number for fixes.
+
+## 0.2.0
+
+- Settings window for sounds, auto-expand, the idle timeout, the number of
+  visible sessions and open at login, with a check that the Claude Code hooks
+  are connected. It opens when you launch the app yourself, and from
+  Settings… in the menu bar menu.
+- Open at Login, from Settings or the menu bar menu.
+- Permission prompts turn the dot amber immediately, using the
+  `PermissionRequest` hook.
+- New red "failed" state for API errors, from the `StopFailure` hook.
+- New grey "idle" state for working sessions with no activity, since
+  interrupting with Esc sends no hook.
+
+## 0.1.0
+
+- First version: session status in the notch from Claude Code hooks,
+  hover to expand, sounds, and a menu bar menu.
+- The collapsed notch has a single ear on the right; its dot shows the most
+  urgent state, and a green dot pulses while other sessions are still working.
+- Shows up to 4 sessions before the list scrolls.
