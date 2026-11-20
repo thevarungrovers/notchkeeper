@@ -16,8 +16,8 @@ INPUT="$(cat 2>/dev/null || true)"
 
 command -v jq >/dev/null 2>&1 || exit 0
 
-SESSION_ID="$(printf '%s' "$INPUT" | jq -r '.session_id // empty' 2>/dev/null)"
-[ -n "$SESSION_ID" ] || exit 0
+SESSION_ID="" CWD="" EVENT="" TRANSCRIPT=""
+eval "$(printf '%s' "$INPUT" | jq -r '@sh "SESSION_ID=\(.session_id // "") CWD=\(.cwd // "") EVENT=\(.hook_event_name // "") TRANSCRIPT=\(.transcript_path // "")"' 2>/dev/null)"
 
 # Keep the file name safe even if the payload is odd.
 SESSION_ID="$(printf '%s' "$SESSION_ID" | tr -cd 'A-Za-z0-9._-')"
@@ -37,7 +37,12 @@ esac
 
 mkdir -p "$DIR" 2>/dev/null || exit 0
 
-CWD="$(printf '%s' "$INPUT" | jq -r '.cwd // empty' 2>/dev/null)"
+# What the previous hook run saved for this session.
+PREV_CWD="" PREV_TITLE="" PREV_STARTED="" PREV_TTY=""
+if [ -f "$FILE" ]; then
+    eval "$(jq -r '@sh "PREV_CWD=\(.cwd // "") PREV_TITLE=\(.title // "") PREV_STARTED=\((.started // "") | tostring) PREV_TTY=\(.tty // "")"' "$FILE" 2>/dev/null)"
+fi
+
 # Notification has "message"; PermissionRequest has the tool; StopFailure has the error.
 MESSAGE="$(printf '%s' "$INPUT" | jq -r '
     if (.message // "") != "" then .message
@@ -51,10 +56,8 @@ MESSAGE="$(printf '%s' "$INPUT" | jq -r '
     else empty end
 ' 2>/dev/null)"
 
-# Some events omit cwd; keep the one from the session's previous status file.
-if [ -z "$CWD" ] && [ -f "$FILE" ]; then
-    CWD="$(jq -r '.cwd // empty' "$FILE" 2>/dev/null)"
-fi
+# Some events omit cwd; keep the one saved last time.
+[ -n "$CWD" ] || CWD="$PREV_CWD"
 PROJECT="$(basename "${CWD:-}" 2>/dev/null || true)"
 TS="$(date +%s)"
 
@@ -66,13 +69,9 @@ TS="$(date +%s)"
 # Matching the exact "type" field skips text that merely mentions it, and
 # each line is parsed on its own so a line cut at the window's edge is skipped.
 TITLE=""
-PREVIOUS_TITLE=""
-[ -f "$FILE" ] && PREVIOUS_TITLE="$(jq -r '.title // empty' "$FILE" 2>/dev/null)"
-EVENT="$(printf '%s' "$INPUT" | jq -r '.hook_event_name // empty' 2>/dev/null)"
-TRANSCRIPT="$(printf '%s' "$INPUT" | jq -r '.transcript_path // empty' 2>/dev/null)"
-if [ "$EVENT" = "PostToolUse" ] && [ -n "$PREVIOUS_TITLE" ]; then
+if [ "$EVENT" = "PostToolUse" ] && [ -n "$PREV_TITLE" ]; then
     # Runs after every tool call; the other events keep the title fresh.
-    TITLE="$PREVIOUS_TITLE"
+    TITLE="$PREV_TITLE"
 elif [ -n "$TRANSCRIPT" ] && [ -f "$TRANSCRIPT" ]; then
     SIZE="$(stat -f%z "$TRANSCRIPT" 2>/dev/null || echo 0)"
     SKIP=$(( SIZE > 1048576 ? (SIZE - 1048576) / 65536 : 0 ))
@@ -85,16 +84,37 @@ elif [ -n "$TRANSCRIPT" ] && [ -f "$TRANSCRIPT" ]; then
               // empty
         ' 2>/dev/null)"
 fi
-[ -n "$TITLE" ] || TITLE="$PREVIOUS_TITLE"
+[ -n "$TITLE" ] || TITLE="$PREV_TITLE"
 
 # When the current turn started: reset when you send a prompt, then carried
 # through tool calls and permission prompts so the app can show how long
 # Claude has been working. "ts" stays the time of the latest activity.
-STARTED=""
-if [ "$EVENT" != "UserPromptSubmit" ] && [ -f "$FILE" ]; then
-    STARTED="$(jq -r '.started // empty' "$FILE" 2>/dev/null)"
+STARTED="$TS"
+if [ "$EVENT" != "UserPromptSubmit" ]; then
+    case "$PREV_STARTED" in ''|*[!0-9]*) ;; *) STARTED="$PREV_STARTED" ;; esac
 fi
-case "$STARTED" in ''|*[!0-9]*) STARTED="$TS" ;; esac
+
+# Where the session runs, so clicking its row can bring back that exact tab.
+# The terminal app comes from the environment Claude Code inherited; the
+# terminal device from the nearest ancestor process that has one (hooks
+# themselves run without a terminal). It never changes, so it's looked up once.
+TERMINAL_APP="$(printf '%s' "${__CFBundleIdentifier:-}" | tr -cd 'A-Za-z0-9.-')"
+CMUX_WORKSPACE="$(printf '%s' "${CMUX_WORKSPACE_ID:-}" | tr -cd 'A-Za-z0-9-')"
+CMUX_SURFACE="$(printf '%s' "${CMUX_SURFACE_ID:-${CMUX_PANEL_ID:-}}" | tr -cd 'A-Za-z0-9-')"
+TTY_PATH="$PREV_TTY"
+if [ -z "$TTY_PATH" ]; then
+    pid=$$
+    for _ in 1 2 3 4 5 6 7 8; do
+        read -r parent tty_name <<<"$(ps -o ppid=,tty= -p "$pid" 2>/dev/null)" || break
+        [ -n "${tty_name:-}" ] || break
+        if [ "$tty_name" != "??" ]; then
+            TTY_PATH="/dev/$tty_name"
+            break
+        fi
+        pid="$parent"
+        [ "${pid:-0}" -gt 1 ] || break
+    done
+fi
 
 # Write atomically: temp file in the same directory, then rename.
 TMP="$(mktemp "$DIR/.tmp.XXXXXX" 2>/dev/null)" || exit 0
@@ -106,7 +126,13 @@ if jq -n \
     --arg title "$TITLE" \
     --argjson ts "$TS" \
     --argjson started "$STARTED" \
-    '{state: $state, cwd: $cwd, project: $project, title: $title, message: $message, ts: $ts, started: $started}' \
+    --arg terminal_app "$TERMINAL_APP" \
+    --arg tty "$TTY_PATH" \
+    --arg cmux_workspace "$CMUX_WORKSPACE" \
+    --arg cmux_surface "$CMUX_SURFACE" \
+    '{state: $state, cwd: $cwd, project: $project, title: $title, message: $message,
+      ts: $ts, started: $started, terminal_app: $terminal_app, tty: $tty,
+      cmux_workspace: $cmux_workspace, cmux_surface: $cmux_surface}' \
     > "$TMP" 2>/dev/null; then
     mv -f "$TMP" "$FILE" 2>/dev/null
 else

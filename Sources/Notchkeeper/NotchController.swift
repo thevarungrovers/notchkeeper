@@ -2,28 +2,6 @@ import AppKit
 import Combine
 import SwiftUI
 
-/// Terminals to bring to the front when a session row is clicked, most preferred first.
-enum TerminalActivator {
-    static let bundleIdentifiers = [
-        "com.mitchellh.ghostty",         // Ghostty
-        "com.googlecode.iterm2",         // iTerm2
-        "dev.warp.Warp-Stable",          // Warp
-        "com.microsoft.VSCode",          // Visual Studio Code
-        "com.todesktop.230313mzl4w4u92", // Cursor
-        "com.apple.Terminal",            // Terminal
-    ]
-
-    static func activateFirstRunning() {
-        for identifier in bundleIdentifiers {
-            if let app = NSRunningApplication
-                .runningApplications(withBundleIdentifier: identifier).first {
-                app.activate()
-                return
-            }
-        }
-    }
-}
-
 final class NotchUIState: ObservableObject {
     @Published var expanded = false
     @Published var notchWidth: CGFloat = 160

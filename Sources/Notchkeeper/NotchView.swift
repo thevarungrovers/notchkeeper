@@ -202,7 +202,7 @@ private struct SessionRow: View {
                 ui.hoveredSessionID = nil
             }
         }
-        .onTapGesture { TerminalActivator.activateFirstRunning() }
+        .onTapGesture { TerminalActivator.focus(session) }
         .help(session.cwd)
     }
 

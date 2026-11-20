@@ -34,6 +34,11 @@ struct Session: Identifiable, Equatable {
     let ts: Date
     /// When the current turn started (the prompt was sent).
     let started: Date
+    /// Where the session runs, used to bring back its tab. Any may be empty.
+    var terminalApp = ""
+    var tty = ""
+    var cmuxWorkspace = ""
+    var cmuxSurface = ""
 }
 
 /// Watches the status directory where agent hooks drop one JSON file per session.
@@ -89,6 +94,10 @@ final class StatusStore: ObservableObject {
         var message: String?
         var ts: Double?
         var started: Double?
+        var terminal_app: String?
+        var tty: String?
+        var cmux_workspace: String?
+        var cmux_surface: String?
     }
 
     private func refresh() {
@@ -131,7 +140,11 @@ final class StatusStore: ObservableObject {
                 title: file.title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "",
                 message: file.message ?? "",
                 ts: ts,
-                started: file.started.map { Date(timeIntervalSince1970: $0) } ?? ts
+                started: file.started.map { Date(timeIntervalSince1970: $0) } ?? ts,
+                terminalApp: file.terminal_app ?? "",
+                tty: file.tty ?? "",
+                cmuxWorkspace: file.cmux_workspace ?? "",
+                cmuxSurface: file.cmux_surface ?? ""
             ))
         }
 

@@ -3,6 +3,17 @@
 Notchkeeper uses [semantic versioning](https://semver.org): the middle number
 goes up for new features, the last number for fixes.
 
+## 0.7.0
+
+- Clicking a session jumps to its exact tab: the workspace and pane in cmux,
+  the tab in iTerm2 and Terminal. Other terminals and editors are brought to
+  the front by the app the session actually runs in, instead of the first
+  terminal found running.
+- The hook records the terminal app, the terminal device and cmux's IDs, and
+  now reads its input and previous status with one `jq` call each, so it's
+  slightly faster than before.
+- After updating, click Update Connection in Settings.
+
 ## 0.6.0
 
 - Working sessions show how long Claude has been working on the current
