@@ -161,16 +161,22 @@ private struct SessionRow: View {
                     .font(.system(size: 13, weight: .bold))
                     .foregroundColor(.white)
                     .lineLimit(1)
-                Text(session.title.isEmpty ? subtitle : "\(session.project) · \(subtitle)")
-                    .font(.system(size: 11))
-                    .foregroundColor(.white.opacity(0.6))
-                    .lineLimit(1)
+                if let detail = detailLine {
+                    Text(detail)
+                        .font(.system(size: 11))
+                        .foregroundColor(.white.opacity(0.6))
+                        .lineLimit(1)
+                }
             }
             Spacer(minLength: 8)
+            if session.state == .working {
+                Spinner(color: session.state.color)
+            }
             TimelineView(.periodic(from: .now, by: 30)) { context in
                 Text(age(at: context.date))
                     .font(.system(size: 11))
                     .foregroundColor(.white.opacity(0.5))
+                    .frame(minWidth: 26, alignment: .trailing)
             }
             if session.state != .working {
                 Button {
@@ -200,14 +206,21 @@ private struct SessionRow: View {
         .help(session.cwd)
     }
 
-    private var subtitle: String {
+    /// Working sessions have no status text; the spinner shows it.
+    private var subtitle: String? {
         switch session.state {
         case .needsYou: return session.message.isEmpty ? "Waiting for you" : session.message
         case .error: return session.message.isEmpty ? "Stopped with an error" : session.message
         case .done: return "Finished, your turn"
-        case .working: return "Working…"
+        case .working: return nil
         case .idle: return "No activity, possibly interrupted"
         }
+    }
+
+    /// The second line: the project folder when the title is the first line, then the status.
+    private var detailLine: String? {
+        let parts = [session.title.isEmpty ? nil : session.project, subtitle].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
     private func age(at date: Date) -> String {
@@ -215,6 +228,27 @@ private struct SessionRow: View {
         if seconds < 60 { return "now" }
         if seconds < 3600 { return "\(seconds / 60)m" }
         return "\(seconds / 3600)h"
+    }
+}
+
+/// A small spinning arc, drawn here rather than with the system spinner,
+/// which is dark grey and nearly invisible on the black panel.
+private struct Spinner: View {
+    let color: Color
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { context in
+            Circle()
+                .trim(from: 0, to: 0.72)
+                .stroke(color, style: StrokeStyle(lineWidth: 1.6, lineCap: .round))
+                .frame(width: 10, height: 10)
+                .rotationEffect(.degrees(angle(at: context.date)))
+        }
+        .frame(width: 12, height: 12)
+    }
+
+    private func angle(at date: Date) -> Double {
+        (date.timeIntervalSinceReferenceDate * 360).truncatingRemainder(dividingBy: 360)
     }
 }
 

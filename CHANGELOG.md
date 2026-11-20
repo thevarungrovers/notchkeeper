@@ -3,6 +3,12 @@
 Notchkeeper uses [semantic versioning](https://semver.org): the middle number
 goes up for new features, the last number for fixes.
 
+## 0.5.1
+
+- Working sessions show a small spinner next to the time instead of the
+  "Working…" text. A working session without a title is a single line.
+- The time column has a fixed width, so spinners line up.
+
 ## 0.5.0
 
 - Each session shows its Claude Code title, the name you see in `/resume`,
