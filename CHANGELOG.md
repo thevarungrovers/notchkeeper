@@ -3,6 +3,11 @@
 Notchkeeper uses [semantic versioning](https://semver.org): the middle number
 goes up for new features, the last number for fixes.
 
+## 0.5.2
+
+- Working sessions show three animated dots, like a typing indicator,
+  instead of the spinner.
+
 ## 0.5.1
 
 - Working sessions show a small spinner next to the time instead of the

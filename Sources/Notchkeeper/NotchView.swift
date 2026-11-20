@@ -170,7 +170,7 @@ private struct SessionRow: View {
             }
             Spacer(minLength: 8)
             if session.state == .working {
-                Spinner(color: session.state.color)
+                TypingDots(color: session.state.color)
             }
             TimelineView(.periodic(from: .now, by: 30)) { context in
                 Text(age(at: context.date))
@@ -206,7 +206,7 @@ private struct SessionRow: View {
         .help(session.cwd)
     }
 
-    /// Working sessions have no status text; the spinner shows it.
+    /// Working sessions have no status text; the typing dots show it.
     private var subtitle: String? {
         switch session.state {
         case .needsYou: return session.message.isEmpty ? "Waiting for you" : session.message
@@ -231,24 +231,43 @@ private struct SessionRow: View {
     }
 }
 
-/// A small spinning arc, drawn here rather than with the system spinner,
-/// which is dark grey and nearly invisible on the black panel.
-private struct Spinner: View {
+/// Three dots that brighten and lift one after another, like a typing indicator.
+struct TypingDots: View {
     let color: Color
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { context in
-            Circle()
-                .trim(from: 0, to: 0.72)
-                .stroke(color, style: StrokeStyle(lineWidth: 1.6, lineCap: .round))
-                .frame(width: 10, height: 10)
-                .rotationEffect(.degrees(angle(at: context.date)))
+            TypingDotsFrame(color: color, time: context.date.timeIntervalSinceReferenceDate)
         }
-        .frame(width: 12, height: 12)
+    }
+}
+
+/// One frame of the typing dots at a given time.
+struct TypingDotsFrame: View {
+    let color: Color
+    let time: TimeInterval
+
+    static let period: TimeInterval = 1.2
+    static let stagger = 0.18
+
+    var body: some View {
+        HStack(spacing: 3) {
+            ForEach(0..<3) { index in
+                let wave = Self.wave(time: time, index: index)
+                Circle()
+                    .fill(color)
+                    .frame(width: 4, height: 4)
+                    .opacity(0.3 + 0.7 * wave)
+                    .offset(y: -2 * wave)
+            }
+        }
+        .frame(width: 20, height: 12)
     }
 
-    private func angle(at date: Date) -> Double {
-        (date.timeIntervalSinceReferenceDate * 360).truncatingRemainder(dividingBy: 360)
+    /// 0 at rest, 1 at the top of the dot's bounce.
+    static func wave(time: TimeInterval, index: Int) -> Double {
+        let phase = time / period - Double(index) * stagger
+        return max(0, sin(2 * .pi * phase))
     }
 }
 
