@@ -132,6 +132,20 @@ are in the Settings window. Everything else is small and in one place:
   (`maxAge`, refresh interval) and `NotchController.swift` (hover poll,
   collapse delay, auto-expand hold).
 
+## Updates
+
+Once a day, Notchkeeper checks the GitHub repository it was built from for a
+newer version tag (`v1.2.3`). `build.sh` records that repository from your
+git remote when it builds the app. The check runs `git ls-remote --tags`, so
+it only reads tag names and downloads no code. It tries anonymous HTTPS
+first, which works for a public repository, then your git remote, which works
+for a private one through your SSH key. It never asks for a password and
+stays quiet when it can't connect.
+
+When a newer version exists, Settings shows it with the update steps, and the
+menu bar menu gets a "Version … Available" item. Turn the check off with
+**Check for updates** in Settings.
+
 ## Versioning
 
 The version lives in the [`VERSION`](VERSION) file, and `build.sh` writes it
