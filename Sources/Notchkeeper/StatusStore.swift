@@ -27,6 +27,8 @@ struct Session: Identifiable, Equatable {
     let state: SessionState
     let cwd: String
     let project: String
+    /// The session's name in Claude Code (generated, or set with /rename). May be empty.
+    let title: String
     let message: String
     let ts: Date
 }
@@ -80,6 +82,7 @@ final class StatusStore: ObservableObject {
         var state: String
         var cwd: String?
         var project: String?
+        var title: String?
         var message: String?
         var ts: Double?
     }
@@ -121,6 +124,7 @@ final class StatusStore: ObservableObject {
                 state: state,
                 cwd: cwd,
                 project: project.isEmpty ? "session" : project,
+                title: file.title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "",
                 message: file.message ?? "",
                 ts: ts
             ))
