@@ -157,11 +157,11 @@ private struct SessionRow: View {
         HStack(spacing: 10) {
             StatusDot(state: session.state)
             VStack(alignment: .leading, spacing: 2) {
-                Text(session.project)
+                Text(session.title.isEmpty ? session.project : session.title)
                     .font(.system(size: 13, weight: .bold))
                     .foregroundColor(.white)
                     .lineLimit(1)
-                Text(subtitle)
+                Text(session.title.isEmpty ? subtitle : "\(session.project) · \(subtitle)")
                     .font(.system(size: 11))
                     .foregroundColor(.white.opacity(0.6))
                     .lineLimit(1)

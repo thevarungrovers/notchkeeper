@@ -9,7 +9,7 @@ windows or alt-tabbing through terminals.
   showing a status dot for the most urgent state. With no sessions it is
   invisible.
 - **Expanded** (hover over the notch): a panel listing every session with its
-  project name, status, message, and age. Click a row to bring your terminal
+  name, project folder, status, message, and age. Click a row to bring your terminal
   to the front; click the × to dismiss a finished or waiting session.
 - When a session starts **waiting for you** or **fails**, Notchkeeper plays a
   sound and auto-expands for a few seconds. When one **finishes**, it plays a
@@ -40,6 +40,7 @@ script that writes one JSON file per session to `~/.notchkeeper/status/`:
   "state": "working | needs_you | error | done",
   "cwd": "/path/to/project",
   "project": "project",
+  "title": "optional session name, shown as the row's bold line",
   "message": "optional message shown when waiting",
   "ts": 1700000000
 }
@@ -61,6 +62,11 @@ Files older than 12 hours are treated as dead sessions and deleted.
 
 The hook script prints nothing and always exits 0, so it never answers a
 permission prompt or blocks Claude Code.
+
+Each row is titled with the session's name from Claude Code, the one shown in
+`/resume` (or the name you gave it with `/rename`). The hook reads it from the
+end of the session's transcript; sessions without a name yet show the project
+folder instead.
 
 Claude Code sends no hook when you interrupt a turn with Esc, so such a
 session would stay "working" forever. Instead, the app shows a working

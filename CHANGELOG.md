@@ -3,6 +3,17 @@
 Notchkeeper uses [semantic versioning](https://semver.org): the middle number
 goes up for new features, the last number for fixes.
 
+## 0.5.0
+
+- Each session shows its Claude Code title, the name you see in `/resume`,
+  as the bold line, with the project folder and status below it. A name set
+  with `/rename` wins over the generated one. Sessions without a title yet
+  show the folder name as before.
+- The hook reads only the end of the session's transcript and reuses the
+  saved title after each tool call, so it stays fast on long sessions.
+- After updating, click Update Connection in Settings to install the new
+  hook script.
+
 ## 0.4.1
 
 - Settings no longer shows when the last update check ran, only its result.

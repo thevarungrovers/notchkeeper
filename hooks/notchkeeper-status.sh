@@ -58,6 +58,35 @@ fi
 PROJECT="$(basename "${CWD:-}" 2>/dev/null || true)"
 TS="$(date +%s)"
 
+# The session's title: a name set with /rename wins over the one Claude Code
+# generates. Both are small records that Claude Code re-saves to the
+# transcript as it goes, so only the last megabyte is read; reading a whole
+# multi-megabyte transcript on every hook would slow Claude Code down. When
+# no record is in that window, the title saved last time is kept (below).
+# Matching the exact "type" field skips text that merely mentions it, and
+# each line is parsed on its own so a line cut at the window's edge is skipped.
+TITLE=""
+PREVIOUS_TITLE=""
+[ -f "$FILE" ] && PREVIOUS_TITLE="$(jq -r '.title // empty' "$FILE" 2>/dev/null)"
+EVENT="$(printf '%s' "$INPUT" | jq -r '.hook_event_name // empty' 2>/dev/null)"
+TRANSCRIPT="$(printf '%s' "$INPUT" | jq -r '.transcript_path // empty' 2>/dev/null)"
+if [ "$EVENT" = "PostToolUse" ] && [ -n "$PREVIOUS_TITLE" ]; then
+    # Runs after every tool call; the other events keep the title fresh.
+    TITLE="$PREVIOUS_TITLE"
+elif [ -n "$TRANSCRIPT" ] && [ -f "$TRANSCRIPT" ]; then
+    SIZE="$(stat -f%z "$TRANSCRIPT" 2>/dev/null || echo 0)"
+    SKIP=$(( SIZE > 1048576 ? (SIZE - 1048576) / 65536 : 0 ))
+    TITLE="$(dd if="$TRANSCRIPT" bs=65536 skip="$SKIP" 2>/dev/null \
+        | grep -F -e '"type":"custom-title"' -e '"type":"ai-title"' | tail -n 20 \
+        | jq -rRs '
+            [split("\n")[] | fromjson? // empty] as $r
+            | ($r | map(select(.type == "custom-title" and (.customTitle // "") != "")) | last | .customTitle)
+              // ($r | map(select(.type == "ai-title" and (.aiTitle // "") != "")) | last | .aiTitle)
+              // empty
+        ' 2>/dev/null)"
+fi
+[ -n "$TITLE" ] || TITLE="$PREVIOUS_TITLE"
+
 # Write atomically: temp file in the same directory, then rename.
 TMP="$(mktemp "$DIR/.tmp.XXXXXX" 2>/dev/null)" || exit 0
 if jq -n \
@@ -65,8 +94,9 @@ if jq -n \
     --arg cwd "$CWD" \
     --arg project "$PROJECT" \
     --arg message "$MESSAGE" \
+    --arg title "$TITLE" \
     --argjson ts "$TS" \
-    '{state: $state, cwd: $cwd, project: $project, message: $message, ts: $ts}' \
+    '{state: $state, cwd: $cwd, project: $project, title: $title, message: $message, ts: $ts}' \
     > "$TMP" 2>/dev/null; then
     mv -f "$TMP" "$FILE" 2>/dev/null
 else
