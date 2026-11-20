@@ -6,29 +6,34 @@ enum NotchStyle {
     static let earWidth: CGFloat = 34
     static let expandedWidth: CGFloat = 400
     static let rowHeight: CGFloat = 48
-    static let maxVisibleRows = 4
     static let listBottomPadding: CGFloat = 8
     static let cornerRadius: CGFloat = 10
 
     static let needsYou = Color(red: 255 / 255, green: 176 / 255, blue: 32 / 255) // #FFB020
+    static let error = Color(red: 255 / 255, green: 107 / 255, blue: 107 / 255)   // #FF6B6B
     static let done = Color(red: 77 / 255, green: 217 / 255, blue: 115 / 255)     // #4DD973
     static let working = Color(red: 115 / 255, green: 173 / 255, blue: 255 / 255) // #73ADFF
+    static let idle = Color(red: 142 / 255, green: 147 / 255, blue: 156 / 255)    // #8E939C
 }
 
 extension SessionState {
     var color: Color {
         switch self {
         case .needsYou: return NotchStyle.needsYou
+        case .error: return NotchStyle.error
         case .done: return NotchStyle.done
         case .working: return NotchStyle.working
+        case .idle: return NotchStyle.idle
         }
     }
 
     var label: String {
         switch self {
         case .needsYou: return "waiting"
+        case .error: return "failed"
         case .done: return "done"
         case .working: return "working"
+        case .idle: return "idle"
         }
     }
 }
@@ -36,6 +41,7 @@ extension SessionState {
 struct NotchView: View {
     @ObservedObject var store: StatusStore
     @ObservedObject var ui: NotchUIState
+    @ObservedObject private var settings = AppSettings.shared
 
     private var hasEar: Bool { !ui.expanded && !store.sessions.isEmpty }
 
@@ -96,17 +102,17 @@ struct NotchView: View {
     }
 
     /// Blue pulses when everything is working; green pulses when some sessions
-    /// are done but others are still working. Amber always stays steady.
+    /// are done but others are still working. Amber and red always stay steady.
     private func earPulses(top: SessionState) -> Bool {
         switch top {
         case .working: return true
         case .done: return store.sessions.contains { $0.state == .working }
-        case .needsYou: return false
+        case .needsYou, .error, .idle: return false
         }
     }
 
     private var summary: String {
-        let parts = [SessionState.needsYou, .working, .done].compactMap { state -> String? in
+        let parts = [SessionState.needsYou, .error, .working, .done, .idle].compactMap { state -> String? in
             let count = store.sessions.filter { $0.state == state }.count
             return count > 0 ? "\(count) \(state.label)" : nil
         }
@@ -130,7 +136,7 @@ struct NotchView: View {
                     }
                 }
                 .frame(
-                    height: CGFloat(min(store.sessions.count, NotchStyle.maxVisibleRows))
+                    height: CGFloat(min(store.sessions.count, settings.maxVisibleRows))
                         * NotchStyle.rowHeight
                 )
             }
@@ -197,8 +203,10 @@ private struct SessionRow: View {
     private var subtitle: String {
         switch session.state {
         case .needsYou: return session.message.isEmpty ? "Waiting for you" : session.message
+        case .error: return session.message.isEmpty ? "Stopped with an error" : session.message
         case .done: return "Finished, your turn"
         case .working: return "Working…"
+        case .idle: return "No activity, possibly interrupted"
         }
     }
 

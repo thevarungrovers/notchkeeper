@@ -1,25 +1,23 @@
 import AppKit
 import Combine
 
-/// Notification sounds. Set `enabled` to false to silence everything,
-/// or swap the names for any system sound in /System/Library/Sounds.
-enum Sounds {
-    static let enabled = true
-    static let needsYou = "Glass"
-    static let done = "Tink"
-}
-
 enum SessionState: String, Codable {
     case needsYou = "needs_you"
+    case error
     case done
     case working
+    /// Not written by hooks: a working session with no activity for a while,
+    /// usually because it was interrupted with Esc.
+    case idle
 
     /// Lower sorts first.
     var urgency: Int {
         switch self {
         case .needsYou: return 0
-        case .done: return 1
-        case .working: return 2
+        case .error: return 1
+        case .done: return 2
+        case .working: return 3
+        case .idle: return 4
         }
     }
 }
@@ -37,11 +35,12 @@ struct Session: Identifiable, Equatable {
 final class StatusStore: ObservableObject {
     @Published private(set) var sessions: [Session] = []
 
-    /// Called when a session newly enters the needs_you state.
-    var onNeedsYou: (() -> Void)?
+    /// Called when a session newly needs attention (waiting on you, or failed).
+    var onAttention: (() -> Void)?
 
-    private let directory = FileManager.default.homeDirectoryForCurrentUser
+    let directory = FileManager.default.homeDirectoryForCurrentUser
         .appendingPathComponent(".notchkeeper/status", isDirectory: true)
+    private let settings = AppSettings.shared
     private let maxAge: TimeInterval = 12 * 60 * 60
     private var timer: Timer?
     private var knownStates: [String: SessionState]?
@@ -60,7 +59,7 @@ final class StatusStore: ObservableObject {
     }
 
     func clearFinished() {
-        for session in sessions where session.state == .done {
+        for session in sessions where session.state != .working && session.state != .needsYou {
             try? FileManager.default.removeItem(at: fileURL(for: session.id))
         }
         refresh()
@@ -91,20 +90,28 @@ final class StatusStore: ObservableObject {
             at: directory,
             includingPropertiesForKeys: [.contentModificationDateKey]
         )) ?? []
+        let now = Date()
+        let idleAfter = TimeInterval(max(settings.idleMinutes, 1) * 60)
 
         var next: [Session] = []
         for url in urls where url.pathExtension == "json" {
             let modified = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?
-                .contentModificationDate ?? Date()
-            if Date().timeIntervalSince(modified) > maxAge {
+                .contentModificationDate ?? now
+            if now.timeIntervalSince(modified) > maxAge {
                 try? fm.removeItem(at: url) // dead session
                 continue
             }
             guard
                 let data = try? Data(contentsOf: url),
                 let file = try? JSONDecoder().decode(StatusFile.self, from: data),
-                let state = SessionState(rawValue: file.state)
+                var state = SessionState(rawValue: file.state),
+                state != .idle
             else { continue }
+
+            let ts = file.ts.map { Date(timeIntervalSince1970: $0) } ?? modified
+            if state == .working && now.timeIntervalSince(ts) > idleAfter {
+                state = .idle
+            }
 
             let cwd = file.cwd ?? ""
             let project = file.project.flatMap { $0.isEmpty ? nil : $0 }
@@ -115,7 +122,7 @@ final class StatusStore: ObservableObject {
                 cwd: cwd,
                 project: project.isEmpty ? "session" : project,
                 message: file.message ?? "",
-                ts: file.ts.map { Date(timeIntervalSince1970: $0) } ?? modified
+                ts: ts
             ))
         }
 
@@ -138,21 +145,24 @@ final class StatusStore: ObservableObject {
         guard let known = knownStates else { return }
 
         var needsYou = false
+        var failed = false
         var done = false
         for session in next where known[session.id] != session.state {
-            if session.state == .needsYou { needsYou = true }
-            if session.state == .done && known[session.id] != nil { done = true }
+            switch session.state {
+            case .needsYou: needsYou = true
+            case .error: failed = true
+            case .done: if known[session.id] != nil { done = true }
+            case .working, .idle: break
+            }
         }
-        if needsYou {
-            play(Sounds.needsYou)
-            onNeedsYou?()
-        } else if done {
-            play(Sounds.done)
-        }
-    }
 
-    private func play(_ name: String) {
-        guard Sounds.enabled else { return }
-        NSSound(named: name)?.play()
+        if needsYou {
+            settings.play(settings.needsYouSound)
+        } else if failed {
+            settings.play(settings.errorSound)
+        } else if done {
+            settings.play(settings.doneSound)
+        }
+        if needsYou || failed { onAttention?() }
     }
 }

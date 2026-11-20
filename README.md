@@ -11,13 +11,24 @@ windows or alt-tabbing through terminals.
 - **Expanded** (hover over the notch): a panel listing every session with its
   project name, status, message, and age. Click a row to bring your terminal
   to the front; click the × to dismiss a finished or waiting session.
-- When a session starts **waiting for you**, Notchkeeper plays a sound and
-  auto-expands for a few seconds. When one **finishes**, it plays a softer
-  sound.
+- When a session starts **waiting for you** or **fails**, Notchkeeper plays a
+  sound and auto-expands for a few seconds. When one **finishes**, it plays a
+  softer sound.
+- **Settings window**: open the app from Finder or Spotlight, or choose
+  Settings… from the menu bar icon, to change sounds, auto-expand, the idle
+  timeout, the visible row count and open-at-login, and to check that the
+  Claude Code hooks are connected.
 
-States, most urgent first: `needs_you` (amber), `done` (green), `working`
-(blue, pulsing). The ear dot shows the most urgent state across all sessions;
-a green ear dot pulses while other sessions are still working.
+| Dot | State | Meaning |
+|---|---|---|
+| Amber, glowing | `needs_you` | Waiting for a permission or an answer |
+| Red | `error` | The turn stopped because of an API error |
+| Green | `done` | Finished, your turn |
+| Blue, pulsing | `working` | Claude is running |
+| Grey | idle | Working, but no activity for a while (shown by the app, not written by hooks) |
+
+The ear dot shows the most urgent state across all sessions, in the order
+above. A green ear dot pulses while other sessions are still working.
 
 ## How it works
 
@@ -26,7 +37,7 @@ script that writes one JSON file per session to `~/.notchkeeper/status/`:
 
 ```json
 {
-  "state": "working | needs_you | done",
+  "state": "working | needs_you | error | done",
   "cwd": "/path/to/project",
   "project": "project",
   "message": "optional message shown when waiting",
@@ -42,12 +53,18 @@ Files older than 12 hours are treated as dead sessions and deleted.
 |---|---|
 | `UserPromptSubmit` | `working` |
 | `PostToolUse` | `working` (resets after you approve a permission) |
-| `Notification` (`permission_prompt`, `elicitation_dialog`) | `needs_you` |
+| `PermissionRequest` | `needs_you`, the moment a permission prompt opens |
+| `Notification` (`permission_prompt`, `elicitation_dialog`) | `needs_you` (questions, and a fallback for permissions) |
 | `Stop` | `done` |
+| `StopFailure` | `error` (API errors such as rate limits) |
 | `SessionEnd` | file deleted |
 
-Note: Claude Code fires the `permission_prompt` notification roughly 6 seconds
-after a permission prompt appears, so the amber state lags slightly.
+The hook script prints nothing and always exits 0, so it never answers a
+permission prompt or blocks Claude Code.
+
+Claude Code sends no hook when you interrupt a turn with Esc, so such a
+session would stay "working" forever. Instead, the app shows a working
+session with no activity for 10 minutes (adjustable in Settings) as idle.
 
 ## Requirements
 
@@ -66,8 +83,8 @@ after a permission prompt appears, so the amber state lags slightly.
    ```
 
    This produces `build/Notchkeeper.app` (ad-hoc signed). Move it to
-   `/Applications` and open it. A small icon appears in the menu bar with
-   Clear/Quit actions.
+   `/Applications` and open it. The Settings window opens, and a small icon
+   appears in the menu bar.
 
 2. **Install the hook script**
 
@@ -81,7 +98,8 @@ after a permission prompt appears, so the amber state lags slightly.
 
    Merge the contents of [`hooks/settings-snippet.json`](hooks/settings-snippet.json)
    into `~/.claude/settings.json` (create the `hooks` key if it doesn't
-   exist). Back up your settings first.
+   exist). Back up your settings first. The Claude Code section of the
+   Settings window shows whether every hook is connected.
 
 4. **Try it**: start a Claude Code session and give it a prompt. A blue dot
    should appear in the notch ear. You can also fake a session by hand:
@@ -93,19 +111,21 @@ after a permission prompt appears, so the amber state lags slightly.
 
    Remove it with `rm ~/.notchkeeper/status/test.json`.
 
-To start Notchkeeper at login: System Settings → General → Login Items → add
-Notchkeeper.
+To start Notchkeeper at login, turn on **Open at login** in Settings or in the
+menu bar menu. Opening the app again while it runs brings up Settings; it
+stays hidden when macOS starts it at login.
 
 ## Tweaking
 
-Everything is small and in one place:
+Sounds, auto-expand, the idle timeout, the visible row count and open-at-login
+are in the Settings window. Everything else is small and in one place:
 
 - **Colors and sizes** — `Sources/Notchkeeper/NotchView.swift`, the
   `NotchStyle` enum: state colors, ear width, expanded width, row height,
-  visible row count, corner radius.
-- **Sounds** — `Sources/Notchkeeper/StatusStore.swift`, the `Sounds` enum:
-  set `enabled = false` to silence, or swap the sound names for any file name
-  from `/System/Library/Sounds`.
+  corner radius.
+- **Setting defaults** — `Sources/Notchkeeper/AppSettings.swift`. Values are
+  saved with `defaults` under `app.notchkeeper`; reset them with
+  `defaults delete app.notchkeeper`.
 - **Terminal apps** — `Sources/Notchkeeper/NotchController.swift`, the
   `TerminalActivator.bundleIdentifiers` list: clicking a session row activates
   the first of these apps that is running (Ghostty, iTerm2, Warp, VS Code,
@@ -116,9 +136,12 @@ Everything is small and in one place:
 
 ## Uninstall
 
+Turn off **Open at login** first, then:
+
 ```sh
 rm -rf ~/.notchkeeper
 rm -rf /Applications/Notchkeeper.app
+defaults delete app.notchkeeper
 ```
 
 Then remove the Notchkeeper entries from the `hooks` section of

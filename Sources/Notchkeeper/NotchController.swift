@@ -63,7 +63,16 @@ final class NotchController {
             .sink { [weak self] _ in self?.layout() }
             .store(in: &cancellables)
 
-        store.onNeedsYou = { [weak self] in self?.expand(holdFor: 4) }
+        AppSettings.shared.$maxVisibleRows
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.layout() }
+            .store(in: &cancellables)
+
+        store.onAttention = { [weak self] in
+            let settings = AppSettings.shared
+            guard settings.autoExpand else { return }
+            self?.expand(holdFor: TimeInterval(settings.autoExpandSeconds))
+        }
 
         NotificationCenter.default.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification,
@@ -130,7 +139,7 @@ final class NotchController {
     }
 
     private var expandedFrame: NSRect {
-        let rows = CGFloat(min(max(store.sessions.count, 1), NotchStyle.maxVisibleRows))
+        let rows = CGFloat(min(max(store.sessions.count, 1), AppSettings.shared.maxVisibleRows))
         let height = ui.notchHeight + rows * NotchStyle.rowHeight + NotchStyle.listBottomPadding
         return NSRect(
             x: notchCenterX - NotchStyle.expandedWidth / 2, y: screenTop - height,
