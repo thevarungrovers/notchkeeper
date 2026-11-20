@@ -14,6 +14,10 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS"
 cp .build/release/Notchkeeper "$APP/Contents/MacOS/Notchkeeper"
 
+# The app installs these when you click Connect Claude Code.
+mkdir -p "$APP/Contents/Resources"
+cp hooks/notchkeeper-status.sh hooks/settings-snippet.json "$APP/Contents/Resources/"
+
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

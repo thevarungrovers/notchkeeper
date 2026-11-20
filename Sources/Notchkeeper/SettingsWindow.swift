@@ -1,52 +1,12 @@
 import AppKit
 import SwiftUI
 
-/// Checks whether the Claude Code side is set up: the hook script and every hook event.
-final class HookCheck: ObservableObject {
-    static let requiredEvents = [
-        "UserPromptSubmit", "PostToolUse", "PermissionRequest", "Notification",
-        "Stop", "StopFailure", "SessionEnd",
-    ]
-
-    @Published private(set) var scriptInstalled = false
-    @Published private(set) var settingsFound = false
-    @Published private(set) var missingEvents: [String] = []
-
-    private let home = FileManager.default.homeDirectoryForCurrentUser
-
-    func check() {
-        let script = home.appendingPathComponent(".notchkeeper/hooks/notchkeeper-status.sh")
-        scriptInstalled = FileManager.default.isExecutableFile(atPath: script.path)
-
-        let settingsURL = home.appendingPathComponent(".claude/settings.json")
-        guard
-            let data = try? Data(contentsOf: settingsURL),
-            let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
-        else {
-            settingsFound = false
-            missingEvents = Self.requiredEvents
-            return
-        }
-        settingsFound = true
-        let hooks = json["hooks"] as? [String: Any] ?? [:]
-        missingEvents = Self.requiredEvents.filter { event in
-            let groups = hooks[event] as? [[String: Any]] ?? []
-            return !groups.contains { group in
-                let handlers = group["hooks"] as? [[String: Any]] ?? []
-                return handlers.contains {
-                    ($0["command"] as? String)?.contains("notchkeeper-status.sh") == true
-                }
-            }
-        }
-    }
-}
-
 final class SettingsWindowController {
     private let window: NSWindow
-    private let hookCheck = HookCheck()
+    private let connector = ClaudeCodeConnector()
 
     init(store: StatusStore) {
-        let view = SettingsView(settings: .shared, store: store, hooks: hookCheck)
+        let view = SettingsView(settings: .shared, store: store, connector: connector)
         window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 520, height: 680),
             styleMask: [.titled, .closable, .miniaturizable],
@@ -60,7 +20,7 @@ final class SettingsWindowController {
     }
 
     func show() {
-        hookCheck.check()
+        connector.check()
         AppSettings.shared.refreshLoginItem()
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
@@ -70,11 +30,13 @@ final class SettingsWindowController {
 struct SettingsView: View {
     @ObservedObject var settings: AppSettings
     @ObservedObject var store: StatusStore
-    @ObservedObject var hooks: HookCheck
+    @ObservedObject var connector: ClaudeCodeConnector
 
     var body: some View {
         Form {
             Section { header }
+
+            claudeCodeSection
 
             Section("General") {
                 Toggle("Open at login", isOn: Binding(
@@ -137,30 +99,6 @@ struct SettingsView: View {
                 legendRow(.done, "Finished", "Your turn. Pulses while other sessions still work")
                 legendRow(.working, "Working", "Claude is running")
                 legendRow(.idle, "Idle", "No activity for a while, probably interrupted")
-            }
-
-            Section {
-                checkRow(
-                    ok: hooks.scriptInstalled,
-                    okText: "Hook script installed",
-                    problemText: "Hook script not found in ~/.notchkeeper/hooks"
-                )
-                checkRow(
-                    ok: hooks.settingsFound && hooks.missingEvents.isEmpty,
-                    okText: "All \(HookCheck.requiredEvents.count) hook events connected",
-                    problemText: hooks.settingsFound
-                        ? "Missing hooks: \(hooks.missingEvents.joined(separator: ", "))"
-                        : "~/.claude/settings.json not found"
-                )
-                HStack {
-                    Spacer()
-                    Button("Check Again") { hooks.check() }
-                }
-            } header: {
-                Text("Claude Code")
-            } footer: {
-                Text("To connect, merge hooks/settings-snippet.json from the Notchkeeper repo into ~/.claude/settings.json.")
-                    .foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
@@ -226,11 +164,94 @@ struct SettingsView: View {
         }
     }
 
-    private func checkRow(ok: Bool, okText: String, problemText: String) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                .foregroundStyle(ok ? NotchStyle.done : NotchStyle.needsYou)
-            Text(ok ? okText : problemText)
+    private var claudeCodeSection: some View {
+        Section {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: statusIcon.name)
+                    .font(.system(size: 18))
+                    .foregroundStyle(statusIcon.color)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(statusTitle).font(.system(size: 13, weight: .semibold))
+                    Text(statusDetail)
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer()
+            }
+            .padding(.vertical, 2)
+
+            if connector.jqMissing {
+                HStack(alignment: .top, spacing: 10) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundStyle(NotchStyle.needsYou)
+                    Text("The hook script needs jq, which isn't installed. Install it with: brew install jq")
+                        .font(.system(size: 12))
+                        .textSelection(.enabled)
+                }
+            }
+
+            HStack {
+                switch connector.status {
+                case .notConnected:
+                    Button("Connect Claude Code") { connector.connect() }
+                        .buttonStyle(.borderedProminent)
+                case .needsUpdate:
+                    Button("Update Connection") { connector.connect() }
+                        .buttonStyle(.borderedProminent)
+                    Button("Disconnect") { connector.disconnect() }
+                case .connected:
+                    Button("Disconnect") { connector.disconnect() }
+                case .unavailable:
+                    EmptyView()
+                }
+                Spacer()
+                Button("Check Again") { connector.check() }
+            }
+
+            if let result = connector.lastResult {
+                Text(result.text)
+                    .font(.system(size: 12))
+                    .foregroundStyle(result.ok ? Color.secondary : NotchStyle.error)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .textSelection(.enabled)
+            }
+        } header: {
+            Text("Claude Code")
+        } footer: {
+            Text("Connecting installs the hook script in ~/.notchkeeper/hooks and adds Notchkeeper's hooks to ~/.claude/settings.json. Your other hooks and settings stay as they are, and the file is backed up first.")
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private var statusIcon: (name: String, color: Color) {
+        switch connector.status {
+        case .connected: return ("checkmark.circle.fill", NotchStyle.done)
+        case .needsUpdate: return ("arrow.triangle.2.circlepath.circle.fill", NotchStyle.needsYou)
+        case .notConnected: return ("circle.dashed", Color.secondary)
+        case .unavailable: return ("exclamationmark.triangle.fill", NotchStyle.needsYou)
+        }
+    }
+
+    private var statusTitle: String {
+        switch connector.status {
+        case .connected: return "Connected"
+        case .needsUpdate: return "Needs an update"
+        case .notConnected: return "Not connected"
+        case .unavailable: return "Can't connect from here"
+        }
+    }
+
+    private var statusDetail: String {
+        switch connector.status {
+        case .connected:
+            return "All \(connector.requiredEvents.count) hooks are in place. New Claude Code sessions report here."
+        case .needsUpdate(let reason):
+            return reason + ". Update to get the latest hooks."
+        case .notConnected:
+            return "Claude Code sessions won't appear until you connect."
+        case .unavailable(let reason):
+            return reason
         }
     }
 }
