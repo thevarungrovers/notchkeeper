@@ -71,7 +71,8 @@ session with no activity for 10 minutes (adjustable in Settings) as idle.
 - macOS 14 or later (best on a MacBook with a notch; on other screens it
   falls back to a small pill under the menu bar)
 - Xcode Command Line Tools (`xcode-select --install`) — no Xcode needed
-- [`jq`](https://jqlang.org) for the hook script (`brew install jq`)
+- [`jq`](https://jqlang.org) for the hook script. macOS 15 and later include
+  it; on macOS 14, `brew install jq`. Settings warns you if it's missing.
 - Claude Code (or any agent that writes the status files)
 
 ## Setup
@@ -86,22 +87,19 @@ session with no activity for 10 minutes (adjustable in Settings) as idle.
    `/Applications` and open it. The Settings window opens, and a small icon
    appears in the menu bar.
 
-2. **Install the hook script**
+2. **Connect Claude Code**: in the Settings window, click **Connect Claude
+   Code**. This installs the hook script in `~/.notchkeeper/hooks` and adds
+   the hooks from [`hooks/settings-snippet.json`](hooks/settings-snippet.json)
+   to `~/.claude/settings.json`. Your other hooks and settings are kept, and
+   the file is backed up next to itself first
+   (`settings.json.notchkeeper-backup-<date>`). The file is rewritten with its
+   keys in alphabetical order. Then restart any Claude Code sessions that are
+   already running; sessions load hooks when they start.
 
-   ```sh
-   mkdir -p ~/.notchkeeper/hooks
-   cp hooks/notchkeeper-status.sh ~/.notchkeeper/hooks/
-   chmod +x ~/.notchkeeper/hooks/notchkeeper-status.sh
-   ```
+   After updating Notchkeeper, Settings shows **Update Connection** if the
+   hooks changed. **Disconnect** removes everything Connect added.
 
-3. **Wire up Claude Code hooks**
-
-   Merge the contents of [`hooks/settings-snippet.json`](hooks/settings-snippet.json)
-   into `~/.claude/settings.json` (create the `hooks` key if it doesn't
-   exist). Back up your settings first. The Claude Code section of the
-   Settings window shows whether every hook is connected.
-
-4. **Try it**: start a Claude Code session and give it a prompt. A blue dot
+3. **Try it**: start a Claude Code session and give it a prompt. A blue dot
    should appear in the notch ear. You can also fake a session by hand:
 
    ```sh
@@ -145,16 +143,13 @@ number is the git commit count. To release a version:
 
 ## Uninstall
 
-Turn off **Open at login** first, then:
+In Settings, click **Disconnect** and turn off **Open at login**. Then:
 
 ```sh
 rm -rf ~/.notchkeeper
 rm -rf /Applications/Notchkeeper.app
 defaults delete app.notchkeeper
 ```
-
-Then remove the Notchkeeper entries from the `hooks` section of
-`~/.claude/settings.json`.
 
 ## License
 
