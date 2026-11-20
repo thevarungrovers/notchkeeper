@@ -206,13 +206,13 @@ private struct SessionRow: View {
         .help(session.cwd)
     }
 
-    /// Working sessions have no status text; the typing dots show it.
+    /// Finished and working sessions have no status text; the green dot and
+    /// the typing dots say it.
     private var subtitle: String? {
         switch session.state {
         case .needsYou: return session.message.isEmpty ? "Waiting for you" : session.message
         case .error: return session.message.isEmpty ? "Stopped with an error" : session.message
-        case .done: return "Finished, your turn"
-        case .working: return nil
+        case .done, .working: return nil
         case .idle: return "No activity, possibly interrupted"
         }
     }

@@ -3,6 +3,11 @@
 Notchkeeper uses [semantic versioning](https://semver.org): the middle number
 goes up for new features, the last number for fixes.
 
+## 0.5.3
+
+- Finished sessions no longer show "Finished, your turn"; the green dot says
+  it. A finished session without a title is a single line.
+
 ## 0.5.2
 
 - Working sessions show three animated dots, like a typing indicator,
