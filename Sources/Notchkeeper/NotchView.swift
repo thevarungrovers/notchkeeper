@@ -1,0 +1,228 @@
+import Foundation
+import SwiftUI
+
+/// Tweak sizes and colors here.
+enum NotchStyle {
+    static let earWidth: CGFloat = 34
+    static let expandedWidth: CGFloat = 400
+    static let rowHeight: CGFloat = 48
+    static let maxVisibleRows = 6
+    static let listBottomPadding: CGFloat = 8
+    static let cornerRadius: CGFloat = 10
+
+    static let needsYou = Color(red: 255 / 255, green: 176 / 255, blue: 32 / 255) // #FFB020
+    static let done = Color(red: 77 / 255, green: 217 / 255, blue: 115 / 255)     // #4DD973
+    static let working = Color(red: 115 / 255, green: 173 / 255, blue: 255 / 255) // #73ADFF
+}
+
+extension SessionState {
+    var color: Color {
+        switch self {
+        case .needsYou: return NotchStyle.needsYou
+        case .done: return NotchStyle.done
+        case .working: return NotchStyle.working
+        }
+    }
+
+    var label: String {
+        switch self {
+        case .needsYou: return "waiting"
+        case .done: return "done"
+        case .working: return "working"
+        }
+    }
+}
+
+struct NotchView: View {
+    @ObservedObject var store: StatusStore
+    @ObservedObject var ui: NotchUIState
+
+    private var shapeWidth: CGFloat {
+        ui.expanded
+            ? NotchStyle.expandedWidth
+            : ui.notchWidth + (store.sessions.isEmpty ? 0 : 2 * NotchStyle.earWidth)
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            topBand
+            if ui.expanded { sessionList }
+        }
+        .frame(width: shapeWidth)
+        .background(
+            UnevenRoundedRectangle(
+                bottomLeadingRadius: NotchStyle.cornerRadius,
+                bottomTrailingRadius: NotchStyle.cornerRadius
+            )
+            .fill(Color.black)
+        )
+        .animation(.easeOut(duration: 0.2), value: store.sessions)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+
+    /// The band that sits in front of the physical notch: ears when collapsed,
+    /// a header when expanded.
+    private var topBand: some View {
+        ZStack {
+            if ui.expanded {
+                HStack {
+                    Text("Notchkeeper")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(.white)
+                    Spacer()
+                    Text(summary)
+                        .font(.system(size: 11))
+                        .foregroundColor(.white.opacity(0.6))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                }
+                .padding(.horizontal, 14)
+                .transition(.opacity)
+            } else if let top = store.sessions.first {
+                HStack {
+                    StatusDot(state: top.state)
+                        .frame(width: NotchStyle.earWidth)
+                    Spacer()
+                    Text("\(store.sessions.filter { $0.state == top.state }.count)")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundColor(.white)
+                        .frame(width: NotchStyle.earWidth)
+                }
+                .transition(.opacity)
+            }
+        }
+        .frame(height: ui.notchHeight)
+    }
+
+    private var summary: String {
+        let parts = [SessionState.needsYou, .working, .done].compactMap { state -> String? in
+            let count = store.sessions.filter { $0.state == state }.count
+            return count > 0 ? "\(count) \(state.label)" : nil
+        }
+        return parts.isEmpty ? "idle" : parts.joined(separator: ", ")
+    }
+
+    private var sessionList: some View {
+        Group {
+            if store.sessions.isEmpty {
+                Text("No active sessions")
+                    .font(.system(size: 11))
+                    .foregroundColor(.white.opacity(0.5))
+                    .frame(maxWidth: .infinity)
+                    .frame(height: NotchStyle.rowHeight)
+            } else {
+                ScrollView(showsIndicators: false) {
+                    LazyVStack(spacing: 0) {
+                        ForEach(store.sessions) { session in
+                            SessionRow(session: session, store: store, ui: ui)
+                        }
+                    }
+                }
+                .frame(
+                    height: CGFloat(min(store.sessions.count, NotchStyle.maxVisibleRows))
+                        * NotchStyle.rowHeight
+                )
+            }
+        }
+        .padding(.bottom, NotchStyle.listBottomPadding)
+        .transition(.opacity)
+    }
+}
+
+private struct SessionRow: View {
+    let session: Session
+    let store: StatusStore
+    @ObservedObject var ui: NotchUIState
+
+    private var hovering: Bool { ui.hoveredSessionID == session.id }
+
+    var body: some View {
+        HStack(spacing: 10) {
+            StatusDot(state: session.state)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(session.project)
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundColor(.white)
+                    .lineLimit(1)
+                Text(subtitle)
+                    .font(.system(size: 11))
+                    .foregroundColor(.white.opacity(0.6))
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            TimelineView(.periodic(from: .now, by: 30)) { context in
+                Text(age(at: context.date))
+                    .font(.system(size: 11))
+                    .foregroundColor(.white.opacity(0.5))
+            }
+            if session.state != .working {
+                Button {
+                    store.dismiss(session)
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundColor(.white.opacity(0.6))
+                        .frame(width: 18, height: 18)
+                        .background(Circle().fill(Color.white.opacity(0.12)))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, 14)
+        .frame(height: NotchStyle.rowHeight)
+        .background(hovering ? Color.white.opacity(0.06) : Color.clear)
+        .contentShape(Rectangle())
+        .onHover { inside in
+            if inside {
+                ui.hoveredSessionID = session.id
+            } else if ui.hoveredSessionID == session.id {
+                ui.hoveredSessionID = nil
+            }
+        }
+        .onTapGesture { TerminalActivator.activateFirstRunning() }
+        .help(session.cwd)
+    }
+
+    private var subtitle: String {
+        switch session.state {
+        case .needsYou: return session.message.isEmpty ? "Waiting for you" : session.message
+        case .done: return "Finished, your turn"
+        case .working: return "Working…"
+        }
+    }
+
+    private func age(at date: Date) -> String {
+        let seconds = Int(date.timeIntervalSince(session.ts))
+        if seconds < 60 { return "now" }
+        if seconds < 3600 { return "\(seconds / 60)m" }
+        return "\(seconds / 3600)h"
+    }
+}
+
+private struct StatusDot: View {
+    let state: SessionState
+
+    var body: some View {
+        if state == .working {
+            // Stateless pulse driven by the clock (the CLT toolchain cannot
+            // expand SwiftUI's @State macro, so no @State-based animation).
+            TimelineView(.animation(minimumInterval: 1.0 / 20.0)) { context in
+                dot.opacity(pulseOpacity(at: context.date))
+            }
+        } else {
+            dot
+        }
+    }
+
+    private var dot: some View {
+        Circle()
+            .fill(state.color)
+            .frame(width: 8, height: 8)
+            .shadow(color: state == .needsYou ? state.color.opacity(0.9) : .clear, radius: 5)
+    }
+
+    private func pulseOpacity(at date: Date) -> Double {
+        let phase = (sin(date.timeIntervalSinceReferenceDate * 2 * .pi / 1.8) + 1) / 2
+        return 1.0 - 0.65 * phase
+    }
+}
