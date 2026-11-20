@@ -3,6 +3,16 @@
 Notchkeeper uses [semantic versioning](https://semver.org): the middle number
 goes up for new features, the last number for fixes.
 
+## 0.3.0
+
+- Connect Claude Code from the Settings window: one button installs the hook
+  script and adds Notchkeeper's hooks to `~/.claude/settings.json`, keeping
+  your other hooks and backing the file up first. Update and Disconnect
+  buttons appear when they apply.
+- The app now carries the hook script and the hook list, so setup no longer
+  needs the repo's `hooks/` folder or any manual JSON editing.
+- Settings warns when `jq`, which the hook script needs, isn't installed.
+
 ## 0.2.0
 
 - Settings window for sounds, auto-expand, the idle timeout, the number of
