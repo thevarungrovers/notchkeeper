@@ -3,6 +3,10 @@
 Notchkeeper uses [semantic versioning](https://semver.org): the middle number
 goes up for new features, the last number for fixes.
 
+## 0.4.1
+
+- Settings no longer shows when the last update check ran, only its result.
+
 ## 0.4.0
 
 - Update notice: once a day, Notchkeeper checks the GitHub repository it was
