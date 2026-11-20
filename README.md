@@ -16,7 +16,8 @@ windows or alt-tabbing through terminals.
   sound.
 
 States, most urgent first: `needs_you` (amber), `done` (green), `working`
-(blue, pulsing).
+(blue, pulsing). The ear dot shows the most urgent state across all sessions;
+a green ear dot pulses while other sessions are still working.
 
 ## How it works
 

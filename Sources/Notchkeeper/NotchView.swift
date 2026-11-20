@@ -86,13 +86,23 @@ struct NotchView: View {
             } else if let top = store.sessions.first {
                 HStack {
                     Spacer()
-                    StatusDot(state: top.state)
+                    StatusDot(state: top.state, pulsing: earPulses(top: top.state))
                         .frame(width: NotchStyle.earWidth)
                 }
                 .transition(.opacity)
             }
         }
         .frame(height: ui.notchHeight)
+    }
+
+    /// Blue pulses when everything is working; green pulses when some sessions
+    /// are done but others are still working. Amber always stays steady.
+    private func earPulses(top: SessionState) -> Bool {
+        switch top {
+        case .working: return true
+        case .done: return store.sessions.contains { $0.state == .working }
+        case .needsYou: return false
+        }
     }
 
     private var summary: String {
@@ -202,9 +212,15 @@ private struct SessionRow: View {
 
 private struct StatusDot: View {
     let state: SessionState
+    let pulsing: Bool
+
+    init(state: SessionState, pulsing: Bool? = nil) {
+        self.state = state
+        self.pulsing = pulsing ?? (state == .working)
+    }
 
     var body: some View {
-        if state == .working {
+        if pulsing {
             // Stateless pulse driven by the clock (the CLT toolchain cannot
             // expand SwiftUI's @State macro, so no @State-based animation).
             TimelineView(.animation(minimumInterval: 1.0 / 20.0)) { context in
