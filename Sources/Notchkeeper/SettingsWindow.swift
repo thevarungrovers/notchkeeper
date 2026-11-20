@@ -5,8 +5,8 @@ final class SettingsWindowController {
     private let window: NSWindow
     private let connector = ClaudeCodeConnector()
 
-    init(store: StatusStore) {
-        let view = SettingsView(settings: .shared, store: store, connector: connector)
+    init(store: StatusStore, updater: UpdateChecker) {
+        let view = SettingsView(settings: .shared, store: store, connector: connector, updater: updater)
         window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 520, height: 680),
             styleMask: [.titled, .closable, .miniaturizable],
@@ -31,10 +31,16 @@ struct SettingsView: View {
     @ObservedObject var settings: AppSettings
     @ObservedObject var store: StatusStore
     @ObservedObject var connector: ClaudeCodeConnector
+    @ObservedObject var updater: UpdateChecker
 
     var body: some View {
         Form {
-            Section { header }
+            Section {
+                header
+                if case .available(let version) = updater.result, settings.checkForUpdates {
+                    updateBanner(version)
+                }
+            }
 
             claudeCodeSection
 
@@ -57,6 +63,21 @@ struct SettingsView: View {
                     value: $settings.autoExpandSeconds, in: 2...15
                 )
                 .disabled(!settings.autoExpand)
+                if updater.isConfigured {
+                    Toggle(isOn: $settings.checkForUpdates) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Check for updates")
+                            Text(updateStatusLine)
+                                .font(.system(size: 11))
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    HStack {
+                        Spacer()
+                        Button(updater.checking ? "Checking…" : "Check Now") { updater.check() }
+                            .disabled(updater.checking)
+                    }
+                }
             }
 
             Section {
@@ -161,6 +182,39 @@ struct SettingsView: View {
                 .shadow(color: state == .needsYou ? state.color.opacity(0.8) : .clear, radius: 4)
             Text(title).frame(width: 74, alignment: .leading)
             Text(detail).foregroundStyle(.secondary)
+        }
+    }
+
+    private func updateBanner(_ version: String) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "arrow.down.circle.fill")
+                .font(.system(size: 18))
+                .foregroundStyle(NotchStyle.working)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Version \(version) is available")
+                    .font(.system(size: 13, weight: .semibold))
+                Text("You have \(updater.currentVersion). To update, run git pull and ./build.sh in your Notchkeeper folder, then copy build/Notchkeeper.app to Applications.")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .textSelection(.enabled)
+            }
+            Spacer()
+            if let url = updater.latestTagURL {
+                Button("What's New") { NSWorkspace.shared.open(url) }
+            }
+        }
+        .padding(.vertical, 2)
+    }
+
+    private var updateStatusLine: String {
+        if updater.checking { return "Checking…" }
+        if updater.lastCheckFailed { return "Couldn't reach the repository. Will try again later." }
+        guard let checked = updater.lastChecked else { return "Not checked yet" }
+        let when = checked.formatted(.relative(presentation: .named))
+        switch updater.result {
+        case .available(let version): return "Version \(version) is available. Checked \(when)."
+        default: return "Up to date. Checked \(when)."
         }
     }
 

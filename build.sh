@@ -7,6 +7,14 @@ VERSION="$(tr -d '[:space:]' < VERSION)"
 # Build number: the commit count, so every commit gets a higher one.
 BUILD="$(git rev-list --count HEAD 2>/dev/null || echo 1)"
 
+# Update checks look for newer version tags on the GitHub repo this was built
+# from. Taken from git here so the source never names an account.
+REMOTE="$(git remote get-url origin 2>/dev/null || true)"
+REPOSITORY="$(printf '%s' "$REMOTE" \
+    | sed -nE 's#^(git@github\.com:|ssh://git@github\.com/|https://github\.com/)([A-Za-z0-9._-]+/[A-Za-z0-9._-]+)$#\2#p' \
+    | sed -E 's#\.git$##')"
+[ -n "$REPOSITORY" ] || REMOTE=""
+
 swift build -c release
 
 APP="build/Notchkeeper.app"
@@ -43,6 +51,10 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <string>14.0</string>
     <key>LSUIElement</key>
     <true/>
+    <key>NKUpdateRepository</key>
+    <string>${REPOSITORY}</string>
+    <key>NKUpdateRemote</key>
+    <string>${REMOTE}</string>
 </dict>
 </plist>
 PLIST

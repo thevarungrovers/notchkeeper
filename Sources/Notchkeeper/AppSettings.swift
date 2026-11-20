@@ -15,6 +15,7 @@ final class AppSettings: ObservableObject {
     @Published var autoExpandSeconds: Int { didSet { save(autoExpandSeconds, "autoExpandSeconds") } }
     @Published var maxVisibleRows: Int { didSet { save(maxVisibleRows, "maxVisibleRows") } }
     @Published var idleMinutes: Int { didSet { save(idleMinutes, "idleMinutes") } }
+    @Published var checkForUpdates: Bool { didSet { save(checkForUpdates, "checkForUpdates") } }
 
     /// Mirrors the system's login item state; changing it registers or unregisters the app.
     @Published private(set) var launchAtLogin = false
@@ -43,6 +44,7 @@ final class AppSettings: ObservableObject {
             "autoExpandSeconds": 4,
             "maxVisibleRows": 4,
             "idleMinutes": 10,
+            "checkForUpdates": true,
         ])
         soundsEnabled = d.bool(forKey: "soundsEnabled")
         needsYouSound = d.string(forKey: "needsYouSound") ?? "Glass"
@@ -52,6 +54,7 @@ final class AppSettings: ObservableObject {
         autoExpandSeconds = d.integer(forKey: "autoExpandSeconds")
         maxVisibleRows = d.integer(forKey: "maxVisibleRows")
         idleMinutes = d.integer(forKey: "idleMinutes")
+        checkForUpdates = d.bool(forKey: "checkForUpdates")
         refreshLoginItem()
     }
 

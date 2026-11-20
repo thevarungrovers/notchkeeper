@@ -2,10 +2,12 @@ import AppKit
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let store = StatusStore()
+    private let updater = UpdateChecker()
     private var notchController: NotchController?
     private var settingsWindow: SettingsWindowController?
     private var statusItem: NSStatusItem?
     private var loginItem: NSMenuItem?
+    private var updateItem: NSMenuItem?
     private var launchedAsLoginItem = false
 
     func applicationWillFinishLaunching(_ notification: Notification) {
@@ -18,10 +20,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         notchController = NotchController(store: store)
-        settingsWindow = SettingsWindowController(store: store)
+        settingsWindow = SettingsWindowController(store: store, updater: updater)
         setUpMainMenu()
         setUpMenuBar()
         store.start()
+        updater.start()
 
         if !launchedAsLoginItem { showSettings() }
     }
@@ -41,6 +44,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         let menu = NSMenu()
         menu.delegate = self
+        let update = makeItem("Update Available…", #selector(showSettings))
+        update.isHidden = true
+        menu.addItem(update)
         menu.addItem(makeItem("Settings…", #selector(showSettings), key: ","))
         let login = makeItem("Open at Login", #selector(toggleLaunchAtLogin))
         menu.addItem(login)
@@ -52,6 +58,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         item.menu = menu
         statusItem = item
         loginItem = login
+        updateItem = update
     }
 
     /// Invisible for an accessory app, but it gives the Settings window ⌘W, ⌘, and ⌘Q.
@@ -78,6 +85,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func menuWillOpen(_ menu: NSMenu) {
         AppSettings.shared.refreshLoginItem()
         loginItem?.state = AppSettings.shared.launchAtLogin ? .on : .off
+        if case .available(let version) = updater.result, AppSettings.shared.checkForUpdates {
+            updateItem?.title = "Version \(version) Available…"
+            updateItem?.isHidden = false
+        } else {
+            updateItem?.isHidden = true
+        }
     }
 
     private func makeItem(_ title: String, _ action: Selector, key: String = "") -> NSMenuItem {

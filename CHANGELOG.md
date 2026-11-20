@@ -3,6 +3,16 @@
 Notchkeeper uses [semantic versioning](https://semver.org): the middle number
 goes up for new features, the last number for fixes.
 
+## 0.4.0
+
+- Update notice: once a day, Notchkeeper checks the GitHub repository it was
+  built from for a newer version tag. When one exists, Settings shows it with
+  update steps and a What's New link, and the menu bar menu shows a
+  "Version … Available" item. Turn it off with Check for updates in Settings.
+- Works for private repositories through your SSH key, and for public ones
+  without signing in. It never asks for a password and stays quiet when
+  offline.
+
 ## 0.3.0
 
 - Connect Claude Code from the Settings window: one button installs the hook
