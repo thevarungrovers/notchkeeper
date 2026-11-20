@@ -3,6 +3,15 @@
 Notchkeeper uses [semantic versioning](https://semver.org): the middle number
 goes up for new features, the last number for fixes.
 
+## 0.6.0
+
+- Working sessions show how long Claude has been working on the current
+  turn (45s, 4m, 1h 5m), counted from when you sent the prompt. Before, the
+  time showed the last tool call and so nearly always read "now".
+- Other states still show how long ago they happened.
+- The hook records the turn's start as `started` in the status file. After
+  updating, click Update Connection in Settings.
+
 ## 0.5.3
 
 - Finished sessions no longer show "Finished, your turn"; the green dot says

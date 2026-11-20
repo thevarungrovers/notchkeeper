@@ -30,7 +30,10 @@ struct Session: Identifiable, Equatable {
     /// The session's name in Claude Code (generated, or set with /rename). May be empty.
     let title: String
     let message: String
+    /// The latest activity.
     let ts: Date
+    /// When the current turn started (the prompt was sent).
+    let started: Date
 }
 
 /// Watches the status directory where agent hooks drop one JSON file per session.
@@ -85,6 +88,7 @@ final class StatusStore: ObservableObject {
         var title: String?
         var message: String?
         var ts: Double?
+        var started: Double?
     }
 
     private func refresh() {
@@ -126,7 +130,8 @@ final class StatusStore: ObservableObject {
                 project: project.isEmpty ? "session" : project,
                 title: file.title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "",
                 message: file.message ?? "",
-                ts: ts
+                ts: ts,
+                started: file.started.map { Date(timeIntervalSince1970: $0) } ?? ts
             ))
         }
 

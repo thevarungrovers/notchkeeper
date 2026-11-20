@@ -42,9 +42,14 @@ script that writes one JSON file per session to `~/.notchkeeper/status/`:
   "project": "project",
   "title": "optional session name, shown as the row's bold line",
   "message": "optional message shown when waiting",
-  "ts": 1700000000
+  "ts": 1700000000,
+  "started": 1700000000
 }
 ```
+
+`ts` is the latest activity, in Unix seconds. `started` is when the current
+turn began, used to show how long a working session has been running; it's
+optional and defaults to `ts`.
 
 The app polls that directory once a second, so anything that writes these
 files works — other coding agents can integrate by writing the same format.

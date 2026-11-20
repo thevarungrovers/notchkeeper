@@ -87,6 +87,15 @@ elif [ -n "$TRANSCRIPT" ] && [ -f "$TRANSCRIPT" ]; then
 fi
 [ -n "$TITLE" ] || TITLE="$PREVIOUS_TITLE"
 
+# When the current turn started: reset when you send a prompt, then carried
+# through tool calls and permission prompts so the app can show how long
+# Claude has been working. "ts" stays the time of the latest activity.
+STARTED=""
+if [ "$EVENT" != "UserPromptSubmit" ] && [ -f "$FILE" ]; then
+    STARTED="$(jq -r '.started // empty' "$FILE" 2>/dev/null)"
+fi
+case "$STARTED" in ''|*[!0-9]*) STARTED="$TS" ;; esac
+
 # Write atomically: temp file in the same directory, then rename.
 TMP="$(mktemp "$DIR/.tmp.XXXXXX" 2>/dev/null)" || exit 0
 if jq -n \
@@ -96,7 +105,8 @@ if jq -n \
     --arg message "$MESSAGE" \
     --arg title "$TITLE" \
     --argjson ts "$TS" \
-    '{state: $state, cwd: $cwd, project: $project, title: $title, message: $message, ts: $ts}' \
+    --argjson started "$STARTED" \
+    '{state: $state, cwd: $cwd, project: $project, title: $title, message: $message, ts: $ts, started: $started}' \
     > "$TMP" 2>/dev/null; then
     mv -f "$TMP" "$FILE" 2>/dev/null
 else

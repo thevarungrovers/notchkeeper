@@ -172,9 +172,9 @@ private struct SessionRow: View {
             if session.state == .working {
                 TypingDots(color: session.state.color)
             }
-            TimelineView(.periodic(from: .now, by: 30)) { context in
-                Text(age(at: context.date))
-                    .font(.system(size: 11))
+            TimelineView(.periodic(from: .now, by: session.state == .working ? 1 : 30)) { context in
+                Text(timeLabel(at: context.date))
+                    .font(.system(size: 11).monospacedDigit())
                     .foregroundColor(.white.opacity(0.5))
                     .frame(minWidth: 26, alignment: .trailing)
             }
@@ -223,11 +223,24 @@ private struct SessionRow: View {
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
-    private func age(at date: Date) -> String {
+    /// Working: how long the current turn has been running. Otherwise: how
+    /// long ago the session last changed (finished, asked, failed, went quiet).
+    private func timeLabel(at date: Date) -> String {
+        if session.state == .working {
+            return Self.duration(Int(date.timeIntervalSince(session.started)))
+        }
         let seconds = Int(date.timeIntervalSince(session.ts))
         if seconds < 60 { return "now" }
         if seconds < 3600 { return "\(seconds / 60)m" }
         return "\(seconds / 3600)h"
+    }
+
+    static func duration(_ seconds: Int) -> String {
+        let s = max(seconds, 0)
+        if s < 60 { return "\(s)s" }
+        if s < 3600 { return "\(s / 60)m" }
+        let minutes = (s % 3600) / 60
+        return minutes == 0 ? "\(s / 3600)h" : "\(s / 3600)h \(minutes)m"
     }
 }
 
