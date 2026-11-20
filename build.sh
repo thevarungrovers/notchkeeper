@@ -51,6 +51,8 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <string>14.0</string>
     <key>LSUIElement</key>
     <true/>
+    <key>NSAppleEventsUsageDescription</key>
+    <string>Notchkeeper selects the terminal tab of the session you click.</string>
     <key>NKUpdateRepository</key>
     <string>${REPOSITORY}</string>
     <key>NKUpdateRemote</key>

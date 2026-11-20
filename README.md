@@ -9,8 +9,8 @@ windows or alt-tabbing through terminals.
   showing a status dot for the most urgent state. With no sessions it is
   invisible.
 - **Expanded** (hover over the notch): a panel listing every session with its
-  name, project folder, status, message, and age. Click a row to bring your terminal
-  to the front; click the × to dismiss a finished or waiting session.
+  name, project folder, status, message, and age. Click a row to jump to that
+  session's tab; click the × to dismiss a finished or waiting session.
 - When a session starts **waiting for you** or **fails**, Notchkeeper plays a
   sound and auto-expands for a few seconds. When one **finishes**, it plays a
   softer sound.
@@ -50,6 +50,20 @@ script that writes one JSON file per session to `~/.notchkeeper/status/`:
 `ts` is the latest activity, in Unix seconds. `started` is when the current
 turn began, used to show how long a working session has been running; it's
 optional and defaults to `ts`.
+
+The hook also records where the session runs, so clicking its row can jump
+back to it: `terminal_app` (the app's bundle identifier), `tty` (the terminal
+device, such as `/dev/ttys003`), and for cmux, `cmux_workspace` and
+`cmux_surface`. All are optional.
+
+| Terminal | Clicking a row |
+|---|---|
+| cmux | Selects the session's workspace and pane |
+| iTerm2, Terminal | Selects the session's tab; macOS asks once whether Notchkeeper may control the app |
+| Anything else | Brings that app to the front |
+
+macOS ties that permission to the app's signature, and Notchkeeper is
+ad-hoc signed, so after each rebuild macOS asks again.
 
 The app polls that directory once a second, so anything that writes these
 files works — other coding agents can integrate by writing the same format.
@@ -135,10 +149,11 @@ are in the Settings window. Everything else is small and in one place:
 - **Setting defaults** — `Sources/Notchkeeper/AppSettings.swift`. Values are
   saved with `defaults` under `app.notchkeeper`; reset them with
   `defaults delete app.notchkeeper`.
-- **Terminal apps** — `Sources/Notchkeeper/NotchController.swift`, the
-  `TerminalActivator.bundleIdentifiers` list: clicking a session row activates
-  the first of these apps that is running (Ghostty, iTerm2, Warp, VS Code,
-  Cursor, Terminal by default).
+- **Terminal apps** — `Sources/Notchkeeper/TerminalActivator.swift`. Clicking
+  a row selects the session's exact tab in cmux, iTerm2 and Terminal, and
+  brings forward the app the session runs in for any other terminal or editor.
+  The `fallbackBundleIdentifiers` list is used when the hook didn't record the
+  app.
 - **Polling, expansion timing, dead-session age** — `StatusStore.swift`
   (`maxAge`, refresh interval) and `NotchController.swift` (hover poll,
   collapse delay, auto-expand hold).
