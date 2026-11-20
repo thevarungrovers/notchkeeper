@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Notchkeeper status hook for Claude Code.
 #
-# Usage: notchkeeper-status.sh <working|needs_you|done|clear>
+# Usage: notchkeeper-status.sh <working|needs_you|error|done|clear>
 #
-# Reads the Claude Code hook payload from stdin (session_id, cwd, message)
-# and writes one JSON status file per session to ~/.notchkeeper/status/.
-# "clear" deletes the session's file. Always exits 0 so a hook failure
-# never blocks the agent.
+# Reads the Claude Code hook payload from stdin and writes one JSON status
+# file per session to ~/.notchkeeper/status/. "clear" deletes the session's
+# file. Prints nothing and always exits 0, so it never blocks the agent or
+# answers a permission prompt.
 set -u
 
 STATE="${1:-}"
@@ -31,14 +31,25 @@ if [ "$STATE" = "clear" ]; then
 fi
 
 case "$STATE" in
-    working|needs_you|done) ;;
+    working|needs_you|error|done) ;;
     *) exit 0 ;;
 esac
 
 mkdir -p "$DIR" 2>/dev/null || exit 0
 
 CWD="$(printf '%s' "$INPUT" | jq -r '.cwd // empty' 2>/dev/null)"
-MESSAGE="$(printf '%s' "$INPUT" | jq -r '.message // empty' 2>/dev/null)"
+# Notification has "message"; PermissionRequest has the tool; StopFailure has the error.
+MESSAGE="$(printf '%s' "$INPUT" | jq -r '
+    if (.message // "") != "" then .message
+    elif .hook_event_name == "PermissionRequest" then
+        if .tool_name == "Bash" and (.tool_input.command // "") != ""
+        then "Allow Bash: " + (.tool_input.command | gsub("\\s+"; " "))
+        else "Allow " + (.tool_name // "a tool") end
+    elif .hook_event_name == "StopFailure" then
+        (.last_assistant_message // "") as $m
+        | if $m != "" then $m else "API error: " + (.error // "unknown") end
+    else empty end
+' 2>/dev/null)"
 
 # Some events omit cwd; keep the one from the session's previous status file.
 if [ -z "$CWD" ] && [ -f "$FILE" ]; then

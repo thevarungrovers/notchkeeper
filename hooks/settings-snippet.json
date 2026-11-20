@@ -20,6 +20,16 @@
         ]
       }
     ],
+    "PermissionRequest": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "$HOME/.notchkeeper/hooks/notchkeeper-status.sh needs_you"
+          }
+        ]
+      }
+    ],
     "Notification": [
       {
         "matcher": "permission_prompt|elicitation_dialog",
@@ -37,6 +47,16 @@
           {
             "type": "command",
             "command": "$HOME/.notchkeeper/hooks/notchkeeper-status.sh done"
+          }
+        ]
+      }
+    ],
+    "StopFailure": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "$HOME/.notchkeeper/hooks/notchkeeper-status.sh error"
           }
         ]
       }
