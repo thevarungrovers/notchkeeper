@@ -80,8 +80,6 @@ struct NotchView: View {
                 .transition(.opacity)
             } else if let top = store.sessions.first {
                 HStack {
-                    StatusDot(state: top.state)
-                        .frame(width: NotchStyle.earWidth)
                     Spacer()
                     StatusDot(state: top.state)
                         .frame(width: NotchStyle.earWidth)
