@@ -5,8 +5,8 @@ sessions. It shows, at a glance, which Claude Code sessions are working,
 which are finished, and which are waiting on you — without you switching
 windows or alt-tabbing through terminals.
 
-- **Collapsed**: a black shape over the notch with two small "ears"; the right
-  one shows a status dot for the most urgent state. With no sessions it is
+- **Collapsed**: a black shape over the notch with a small "ear" on the right
+  showing a status dot for the most urgent state. With no sessions it is
   invisible.
 - **Expanded** (hover over the notch): a panel listing every session with its
   project name, status, message, and age. Click a row to bring your terminal

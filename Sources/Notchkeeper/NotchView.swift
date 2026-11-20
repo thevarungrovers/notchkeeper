@@ -37,10 +37,12 @@ struct NotchView: View {
     @ObservedObject var store: StatusStore
     @ObservedObject var ui: NotchUIState
 
+    private var hasEar: Bool { !ui.expanded && !store.sessions.isEmpty }
+
     private var shapeWidth: CGFloat {
         ui.expanded
             ? NotchStyle.expandedWidth
-            : ui.notchWidth + (store.sessions.isEmpty ? 0 : 2 * NotchStyle.earWidth)
+            : ui.notchWidth + (hasEar ? NotchStyle.earWidth : 0)
     }
 
     var body: some View {
@@ -56,6 +58,9 @@ struct NotchView: View {
             )
             .fill(Color.black)
         )
+        // The panel stays centered on the notch; shift the shape so the
+        // single ear sticks out on the right only.
+        .offset(x: hasEar ? NotchStyle.earWidth / 2 : 0)
         .animation(.easeOut(duration: 0.2), value: store.sessions)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }

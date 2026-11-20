@@ -164,6 +164,11 @@ final class NotchController {
     private func tick() {
         var hover = panel.frame
         hover.size.height += 2 // the pointer stops just short of the screen's top edge
+        if !ui.expanded && !store.sessions.isEmpty {
+            // The left ear area is empty, so it should not trigger expansion.
+            hover.origin.x += NotchStyle.earWidth
+            hover.size.width -= NotchStyle.earWidth
+        }
         let inside = hover.contains(NSEvent.mouseLocation)
 
         if !ui.expanded {
