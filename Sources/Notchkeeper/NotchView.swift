@@ -83,9 +83,7 @@ struct NotchView: View {
                     StatusDot(state: top.state)
                         .frame(width: NotchStyle.earWidth)
                     Spacer()
-                    Text("\(store.sessions.filter { $0.state == top.state }.count)")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundColor(.white)
+                    StatusDot(state: top.state)
                         .frame(width: NotchStyle.earWidth)
                 }
                 .transition(.opacity)
