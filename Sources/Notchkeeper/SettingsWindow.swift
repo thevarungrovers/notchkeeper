@@ -210,11 +210,10 @@ struct SettingsView: View {
     private var updateStatusLine: String {
         if updater.checking { return "Checking…" }
         if updater.lastCheckFailed { return "Couldn't reach the repository. Will try again later." }
-        guard let checked = updater.lastChecked else { return "Not checked yet" }
-        let when = checked.formatted(.relative(presentation: .named))
         switch updater.result {
-        case .available(let version): return "Version \(version) is available. Checked \(when)."
-        default: return "Up to date. Checked \(when)."
+        case .available(let version): return "Version \(version) is available."
+        case .upToDate: return "Up to date."
+        case nil: return "Not checked yet."
         }
     }
 
