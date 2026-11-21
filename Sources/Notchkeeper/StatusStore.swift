@@ -43,6 +43,11 @@ struct Session: Identifiable, Equatable {
     /// script. Such sessions stay in the list but don't play sounds. Status
     /// from an older hook, which didn't look, counts as having a terminal.
     var hasNoTerminal = false
+    /// Written by a hook that records the terminal (Notchkeeper 0.7 and later),
+    /// so the session is known to be a Claude Code session.
+    var fromCurrentHook = false
+    /// When the status file last changed.
+    var modified = Date.distantPast
 }
 
 /// Watches the status directory where agent hooks drop one JSON file per session.
@@ -54,11 +59,28 @@ final class StatusStore: ObservableObject {
     /// Plays a sound by name; replaceable so tests can listen in.
     var playSound: (String) -> Void = { AppSettings.shared.play($0) }
 
+    /// Lists running Claude Code processes and reads their folders; replaceable for tests.
+    var listClaudeProcesses: () -> [TerminalLocator.ClaudeProcess] = {
+        TerminalLocator.claudeProcesses(withTerminalOnly: false)
+    }
+    var processDirectory: (Int32) -> String? = TerminalLocator.currentDirectory(of:)
+
     let directory: URL
     private let settings = AppSettings.shared
     private let maxAge: TimeInterval = 12 * 60 * 60
     private var timer: Timer?
+    private var livenessTimer: Timer?
     private var knownStates: [String: SessionState]?
+    /// How many checks in a row found no Claude Code process for a session.
+    private var missedChecks: [String: Int] = [:]
+
+    /// How often to look for sessions whose Claude Code has quit.
+    static let livenessInterval: TimeInterval = 30
+    /// A session is removed after this many checks in a row without its process...
+    static let missedChecksBeforeRemoval = 2
+    /// ...and only if its status file is at least this old, so a session that's
+    /// just starting is never caught before its process shows up.
+    static let minimumQuietTime: TimeInterval = 60
 
     init(directory: URL = FileManager.default.homeDirectoryForCurrentUser
         .appendingPathComponent(".notchkeeper/status", isDirectory: true)) {
@@ -71,6 +93,61 @@ final class StatusStore: ObservableObject {
         timer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
             self?.refresh()
         }
+        livenessTimer = Timer.scheduledTimer(withTimeInterval: Self.livenessInterval, repeats: true) { [weak self] _ in
+            self?.checkForQuitSessions()
+        }
+    }
+
+    // MARK: Sessions whose Claude Code has quit
+
+    /// A session closed without a clean exit (terminal tab closed, process
+    /// killed, Mac restarted) never sends SessionEnd, so its file would stay
+    /// for 12 hours. Removes it once its Claude Code process is gone.
+    private func checkForQuitSessions() {
+        let list = listClaudeProcesses
+        let folder = processDirectory
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            let processes = list().map { ($0, folder($0.pid)) }
+            DispatchQueue.main.async { self?.removeQuitSessions(processes: processes) }
+        }
+    }
+
+    /// One liveness check against a list of running processes and their folders.
+    func removeQuitSessions(processes: [(TerminalLocator.ClaudeProcess, String?)], now: Date = Date()) {
+        let gone = Set(Self.sessionsWithoutProcess(sessions, processes: processes, now: now))
+        missedChecks = missedChecks.filter { gone.contains($0.key) }
+        var removed = false
+        for id in gone {
+            missedChecks[id, default: 0] += 1
+            if missedChecks[id, default: 0] >= Self.missedChecksBeforeRemoval {
+                try? FileManager.default.removeItem(at: fileURL(for: id))
+                missedChecks[id] = nil
+                removed = true
+            }
+        }
+        if removed { refresh() }
+    }
+
+    /// Sessions that can be checked and have no running Claude Code process:
+    /// none started with the session's ID, and none in the session's folder.
+    static func sessionsWithoutProcess(
+        _ sessions: [Session],
+        processes: [(TerminalLocator.ClaudeProcess, String?)],
+        now: Date
+    ) -> [String] {
+        let folders = Set(processes.compactMap { $0.1.map(standardized) })
+        return sessions.filter { session in
+            guard session.fromCurrentHook, now.timeIntervalSince(session.modified) >= minimumQuietTime else {
+                return false
+            }
+            if processes.contains(where: { $0.0.arguments.contains(session.id) }) { return false }
+            if !session.cwd.isEmpty, folders.contains(standardized(session.cwd)) { return false }
+            return true
+        }.map(\.id)
+    }
+
+    private static func standardized(_ path: String) -> String {
+        (path as NSString).resolvingSymlinksInPath
     }
 
     func dismiss(_ session: Session) {
@@ -155,7 +232,9 @@ final class StatusStore: ObservableObject {
                 tty: file.tty ?? "",
                 cmuxWorkspace: file.cmux_workspace ?? "",
                 cmuxSurface: file.cmux_surface ?? "",
-                hasNoTerminal: file.tty?.isEmpty ?? false
+                hasNoTerminal: file.tty?.isEmpty ?? false,
+                fromCurrentHook: file.tty != nil,
+                modified: modified
             ))
         }
 
