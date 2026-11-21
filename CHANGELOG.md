@@ -3,6 +3,12 @@
 Notchkeeper uses [semantic versioning](https://semver.org): the middle number
 goes up for new features, the last number for fixes.
 
+## 0.8.1
+
+- Sessions with no terminal, such as `claude -p` runs from scripts, no longer
+  play sounds. They still appear in the notch and still expand it when they
+  need you or fail.
+
 ## 0.8.0
 
 - Settings has a Quit Notchkeeper button.

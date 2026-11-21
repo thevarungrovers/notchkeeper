@@ -39,6 +39,10 @@ struct Session: Identifiable, Equatable {
     var tty = ""
     var cmuxWorkspace = ""
     var cmuxSurface = ""
+    /// The hook found no terminal for it, as with `claude -p` run from a
+    /// script. Such sessions stay in the list but don't play sounds. Status
+    /// from an older hook, which didn't look, counts as having a terminal.
+    var hasNoTerminal = false
 }
 
 /// Watches the status directory where agent hooks drop one JSON file per session.
@@ -47,6 +51,8 @@ final class StatusStore: ObservableObject {
 
     /// Called when a session newly needs attention (waiting on you, or failed).
     var onAttention: (() -> Void)?
+    /// Plays a sound by name; replaceable so tests can listen in.
+    var playSound: (String) -> Void = { AppSettings.shared.play($0) }
 
     let directory: URL
     private let settings = AppSettings.shared
@@ -148,7 +154,8 @@ final class StatusStore: ObservableObject {
                 terminalApp: file.terminal_app ?? "",
                 tty: file.tty ?? "",
                 cmuxWorkspace: file.cmux_workspace ?? "",
-                cmuxSurface: file.cmux_surface ?? ""
+                cmuxSurface: file.cmux_surface ?? "",
+                hasNoTerminal: file.tty?.isEmpty ?? false
             ))
         }
 
@@ -170,25 +177,33 @@ final class StatusStore: ObservableObject {
         // First refresh after launch: adopt what is on disk without ringing.
         guard let known = knownStates else { return }
 
+        var attention = false
         var needsYou = false
         var failed = false
         var done = false
         for session in next where known[session.id] != session.state {
+            let audible = !session.hasNoTerminal
             switch session.state {
-            case .needsYou: needsYou = true
-            case .error: failed = true
-            case .done: if known[session.id] != nil { done = true }
-            case .working, .idle: break
+            case .needsYou:
+                attention = true
+                needsYou = needsYou || audible
+            case .error:
+                attention = true
+                failed = failed || audible
+            case .done:
+                if known[session.id] != nil { done = done || audible }
+            case .working, .idle:
+                break
             }
         }
 
         if needsYou {
-            settings.play(settings.needsYouSound)
+            playSound(settings.needsYouSound)
         } else if failed {
-            settings.play(settings.errorSound)
+            playSound(settings.errorSound)
         } else if done {
-            settings.play(settings.doneSound)
+            playSound(settings.doneSound)
         }
-        if needsYou || failed { onAttention?() }
+        if attention { onAttention?() }
     }
 }
