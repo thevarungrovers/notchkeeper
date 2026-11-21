@@ -68,10 +68,22 @@ struct NotchView: View {
 
     /// The header that replaces the ear when expanded.
     fileprivate var header: some View {
-        HStack {
+        HStack(spacing: 6) {
             Text("Notchkeeper")
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundColor(.white)
+            // Mutes every session; the same switch as Play sounds in Settings.
+            Button {
+                settings.soundsEnabled.toggle()
+            } label: {
+                Image(systemName: settings.soundsEnabled ? "speaker.wave.2.fill" : "speaker.slash.fill")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundColor(.white.opacity(settings.soundsEnabled ? 0.55 : 0.85))
+                    .frame(width: 18, height: 18)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(settings.soundsEnabled ? "Mute all sounds" : "Turn sounds back on")
             Spacer()
             Text(summary)
                 .font(.system(size: 11))
