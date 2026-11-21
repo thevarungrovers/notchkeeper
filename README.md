@@ -76,6 +76,13 @@ The app polls that directory once a second, so anything that writes these
 files works — other coding agents can integrate by writing the same format.
 Files older than 12 hours are treated as dead sessions and deleted.
 
+A session closed without a clean exit (terminal tab closed, process killed,
+Mac restarted) never sends `SessionEnd`. Every 30 seconds Notchkeeper looks
+for each session's Claude Code process, by the session's ID in its arguments
+or by its folder, and removes the session after two checks in a row find
+none. This applies only to status written by Notchkeeper's own hook, which
+records a `tty` field; anything else keeps the 12-hour cleanup.
+
 | Hook event | State written |
 |---|---|
 | `UserPromptSubmit` | `working` |

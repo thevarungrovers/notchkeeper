@@ -41,21 +41,23 @@ enum TerminalLocator {
 
     // MARK: Processes
 
-    static func claudeProcesses() -> [ClaudeProcess] {
+    /// Running Claude Code processes. With `withTerminalOnly`, only those in a
+    /// terminal tab; otherwise also background runs such as `claude -p`.
+    static func claudeProcesses(withTerminalOnly: Bool = true) -> [ClaudeProcess] {
         guard let output = output("/bin/ps", ["-axww", "-o", "pid=,tty=,args="]) else { return [] }
-        return parseProcessList(output)
+        return parseProcessList(output, withTerminalOnly: withTerminalOnly)
     }
 
-    /// Lines of `ps -o pid=,tty=,args=`, keeping Claude Code processes that
-    /// have a terminal.
-    static func parseProcessList(_ text: String) -> [ClaudeProcess] {
+    /// Lines of `ps -o pid=,tty=,args=`, keeping Claude Code processes.
+    static func parseProcessList(_ text: String, withTerminalOnly: Bool = true) -> [ClaudeProcess] {
         text.split(separator: "\n").compactMap { line in
             let fields = line.split(separator: " ", maxSplits: 2, omittingEmptySubsequences: true)
             guard fields.count == 3, let pid = Int32(fields[0]) else { return nil }
             let tty = String(fields[1])
             let arguments = fields[2].trimmingCharacters(in: .whitespaces)
             let command = arguments.split(separator: " ").first.map(String.init) ?? ""
-            guard tty != "??", tty.hasPrefix("tty"), (command as NSString).lastPathComponent == "claude" else { return nil }
+            guard (command as NSString).lastPathComponent == "claude" else { return nil }
+            if withTerminalOnly, !(tty != "??" && tty.hasPrefix("tty")) { return nil }
             return ClaudeProcess(pid: pid, tty: tty, arguments: arguments)
         }
     }

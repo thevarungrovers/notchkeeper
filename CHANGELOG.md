@@ -3,6 +3,16 @@
 Notchkeeper uses [semantic versioning](https://semver.org): the middle number
 goes up for new features, the last number for fixes.
 
+## 0.9.0
+
+- Sessions whose Claude Code has quit without a clean exit (terminal tab
+  closed, process killed, Mac restarted) disappear within about a minute,
+  instead of staying for 12 hours. Every 30 seconds Notchkeeper looks for each
+  session's Claude Code process, by the session's ID or by its folder, and
+  removes a session after two checks in a row find none.
+- Only status written by the current hook is checked; older status and
+  status from other tools keep the 12-hour cleanup.
+
 ## 0.8.2
 
 - Opening and closing the notch is smooth. The shape's size, corner radius

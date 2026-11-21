@@ -137,6 +137,88 @@ import Testing
         #expect(played() == [settings.doneSound])
     }
 
+    // MARK: Sessions whose Claude Code has quit
+
+    typealias Proc = TerminalLocator.ClaudeProcess
+
+    /// A status file from the current hook (it has a "tty" field), last changed `age` seconds ago.
+    func writeHooked(_ id: String, cwd: String, age: TimeInterval = 300) throws {
+        write("\(id).json", ["state": "done", "cwd": cwd, "ts": now, "tty": "/dev/ttys001"])
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -age)],
+                                              ofItemAtPath: folder.path("\(id).json").path)
+    }
+
+    func store() -> StatusStore {
+        let s = StatusStore(directory: folder.url)
+        s.refresh()
+        return s
+    }
+
+    @Test func aSessionWhoseProcessIsGoneIsRemovedAfterTwoChecks() throws {
+        try writeHooked("gone", cwd: "/tmp/gone")
+        let s = store()
+        s.removeQuitSessions(processes: [])
+        #expect(s.sessions.map(\.id) == ["gone"])
+        s.removeQuitSessions(processes: [])
+        #expect(s.sessions.isEmpty)
+        #expect(!FileManager.default.fileExists(atPath: folder.path("gone.json").path))
+    }
+
+    @Test func aProcessStartedWithTheSessionIDKeepsIt() throws {
+        try writeHooked("abc-123", cwd: "/tmp/somewhere")
+        let s = store()
+        let running = [(Proc(pid: 1, tty: "ttys001", arguments: "claude --session-id abc-123"), String?.none)]
+        s.removeQuitSessions(processes: running)
+        s.removeQuitSessions(processes: running)
+        #expect(s.sessions.map(\.id) == ["abc-123"])
+    }
+
+    @Test func aProcessInTheSameFolderKeepsIt() throws {
+        try writeHooked("s", cwd: "/tmp/demo-project")
+        let s = store()
+        let running = [(Proc(pid: 1, tty: "??", arguments: "claude -p run"), Optional("/tmp/demo-project"))]
+        s.removeQuitSessions(processes: running)
+        s.removeQuitSessions(processes: running)
+        #expect(s.sessions.map(\.id) == ["s"])
+    }
+
+    @Test func aProcessThatComesBackResetsTheCount() throws {
+        try writeHooked("s", cwd: "/tmp/demo-project")
+        let s = store()
+        s.removeQuitSessions(processes: [])
+        s.removeQuitSessions(processes: [(Proc(pid: 1, tty: "ttys001", arguments: "claude"), Optional("/tmp/demo-project"))])
+        s.removeQuitSessions(processes: [])
+        #expect(s.sessions.map(\.id) == ["s"])
+    }
+
+    @Test func aSessionThatJustChangedIsLeftAlone() throws {
+        try writeHooked("new", cwd: "/tmp/new", age: 5)
+        let s = store()
+        s.removeQuitSessions(processes: [])
+        s.removeQuitSessions(processes: [])
+        #expect(s.sessions.map(\.id) == ["new"])
+    }
+
+    @Test func statusFromAnOlderHookOrAnotherToolIsLeftAlone() throws {
+        write("old.json", ["state": "done", "cwd": "/tmp/old", "ts": now])
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -600)],
+                                              ofItemAtPath: folder.path("old.json").path)
+        let s = store()
+        s.removeQuitSessions(processes: [])
+        s.removeQuitSessions(processes: [])
+        #expect(s.sessions.map(\.id) == ["old"])
+    }
+
+    @Test func listsBackgroundClaudeProcessesWhenAsked() {
+        let ps = """
+          100 ttys003  /usr/local/bin/claude --session-id a
+          200 ??       claude -p run
+          300 ??       /usr/bin/python3 job.py
+        """
+        #expect(TerminalLocator.parseProcessList(ps).map(\.pid) == [100])
+        #expect(TerminalLocator.parseProcessList(ps, withTerminalOnly: false).map(\.pid) == [100, 200])
+    }
+
     @Test func clearFinishedKeepsWorkingAndWaitingSessions() {
         write("w.json", ["state": "working", "cwd": "/tmp/w", "ts": now])
         write("n.json", ["state": "needs_you", "cwd": "/tmp/n", "ts": now])
