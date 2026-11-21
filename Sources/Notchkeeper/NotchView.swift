@@ -195,8 +195,10 @@ private struct SessionRow: View {
     let session: Session
     let store: StatusStore
     @ObservedObject var ui: NotchUIState
+    @ObservedObject private var settings = AppSettings.shared
 
     private var hovering: Bool { ui.hoveredSessionID == session.id }
+    private var muted: Bool { settings.mutedSessions.contains(session.id) }
 
     var body: some View {
         HStack(spacing: 10) {
@@ -222,6 +224,20 @@ private struct SessionRow: View {
                     .font(.system(size: 11).monospacedDigit())
                     .foregroundColor(.white.opacity(0.5))
                     .frame(minWidth: 26, alignment: .trailing)
+            }
+            // Sessions with no terminal are silent anyway, so they get no mute button.
+            if !session.hasNoTerminal && (hovering || muted) {
+                Button {
+                    settings.toggleMute(session.id)
+                } label: {
+                    Image(systemName: muted ? "bell.slash.fill" : "bell.fill")
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundColor(.white.opacity(muted ? 0.8 : 0.6))
+                        .frame(width: 18, height: 18)
+                        .background(Circle().fill(Color.white.opacity(0.12)))
+                }
+                .buttonStyle(.plain)
+                .help(muted ? "Unmute this session" : "Mute this session's sounds")
             }
             if session.state != .working {
                 Button {

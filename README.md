@@ -14,7 +14,8 @@ windows or alt-tabbing through terminals.
 - When a session starts **waiting for you** or **fails**, Notchkeeper plays a
   sound and auto-expands for a few seconds. When one **finishes**, it plays a
   softer sound. Sessions with no terminal, such as `claude -p` runs from
-  scripts, stay silent.
+  scripts, stay silent. To silence one session, hover its row and click the
+  bell.
 - **Settings window**: open the app from Finder or Spotlight, or choose
   Settings… from the menu bar icon, to change sounds, auto-expand, the idle
   timeout, the visible row count, open-at-login and whether the menu bar icon
