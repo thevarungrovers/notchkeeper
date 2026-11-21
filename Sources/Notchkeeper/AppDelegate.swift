@@ -28,6 +28,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         store.start()
         updater.start()
 
+        // Forget mutes for sessions that have ended. Subscribing after start()
+        // means the first value is the real list, not the empty one.
+        store.$sessions
+            .sink { sessions in
+                let live = Set(sessions.map(\.id))
+                let settings = AppSettings.shared
+                if !settings.mutedSessions.isSubset(of: live) {
+                    settings.mutedSessions.formIntersection(live)
+                }
+            }
+            .store(in: &cancellables)
+
         if !launchedAsLoginItem { showSettings() }
     }
 

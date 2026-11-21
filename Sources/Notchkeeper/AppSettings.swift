@@ -17,6 +17,18 @@ final class AppSettings: ObservableObject {
     @Published var idleMinutes: Int { didSet { save(idleMinutes, "idleMinutes") } }
     @Published var checkForUpdates: Bool { didSet { save(checkForUpdates, "checkForUpdates") } }
     @Published var showMenuBarIcon: Bool { didSet { save(showMenuBarIcon, "showMenuBarIcon") } }
+    /// Sessions whose sounds are muted from their row, by session ID.
+    @Published var mutedSessions: Set<String> {
+        didSet { save(Array(mutedSessions).sorted(), "mutedSessions") }
+    }
+
+    func toggleMute(_ sessionID: String) {
+        if mutedSessions.contains(sessionID) {
+            mutedSessions.remove(sessionID)
+        } else {
+            mutedSessions.insert(sessionID)
+        }
+    }
 
     /// Mirrors the system's login item state; changing it registers or unregisters the app.
     @Published private(set) var launchAtLogin = false
@@ -58,6 +70,7 @@ final class AppSettings: ObservableObject {
         idleMinutes = d.integer(forKey: "idleMinutes")
         checkForUpdates = d.bool(forKey: "checkForUpdates")
         showMenuBarIcon = d.bool(forKey: "showMenuBarIcon")
+        mutedSessions = Set(d.stringArray(forKey: "mutedSessions") ?? [])
         refreshLoginItem()
     }
 

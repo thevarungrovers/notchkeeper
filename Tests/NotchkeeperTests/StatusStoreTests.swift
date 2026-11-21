@@ -129,6 +129,20 @@ import Testing
         #expect(played() == [settings.doneSound])
     }
 
+    @Test func aMutedSessionIsSilentButStillExpandsTheNotch() {
+        write("muted.json", ["state": "working", "cwd": "/tmp/m", "ts": now, "tty": "/dev/ttys003"])
+        write("loud.json", ["state": "working", "cwd": "/tmp/l", "ts": now, "tty": "/dev/ttys004"])
+        let (store, played, attention) = listeningStore()
+        store.isMuted = { $0 == "muted" }
+        write("muted.json", ["state": "needs_you", "cwd": "/tmp/m", "ts": now, "tty": "/dev/ttys003"])
+        store.refresh()
+        #expect(played().isEmpty)
+        #expect(attention() == 1)
+        write("loud.json", ["state": "done", "cwd": "/tmp/l", "ts": now, "tty": "/dev/ttys004"])
+        store.refresh()
+        #expect(played() == [settings.doneSound])
+    }
+
     @Test func statusFromAnOlderHookStillPlaysSounds() {
         write("old.json", ["state": "working", "cwd": "/tmp/o", "ts": now])
         let (store, played, _) = listeningStore()

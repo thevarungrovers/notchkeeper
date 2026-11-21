@@ -3,6 +3,13 @@
 Notchkeeper uses [semantic versioning](https://semver.org): the middle number
 goes up for new features, the last number for fixes.
 
+## 0.10.0
+
+- Mute one session from its row: hovering a row shows a bell next to the ×;
+  click it to silence that session. A muted session keeps a crossed-out bell
+  and still appears and expands the notch. Mutes are remembered while the
+  session lasts and forgotten when it ends.
+
 ## 0.9.0
 
 - Sessions whose Claude Code has quit without a clean exit (terminal tab

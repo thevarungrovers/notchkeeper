@@ -58,6 +58,8 @@ final class StatusStore: ObservableObject {
     var onAttention: (() -> Void)?
     /// Plays a sound by name; replaceable so tests can listen in.
     var playSound: (String) -> Void = { AppSettings.shared.play($0) }
+    /// Whether a session's sounds are muted from its row; replaceable for tests.
+    var isMuted: (String) -> Bool = { AppSettings.shared.mutedSessions.contains($0) }
 
     /// Lists running Claude Code processes and reads their folders; replaceable for tests.
     var listClaudeProcesses: () -> [TerminalLocator.ClaudeProcess] = {
@@ -261,7 +263,7 @@ final class StatusStore: ObservableObject {
         var failed = false
         var done = false
         for session in next where known[session.id] != session.state {
-            let audible = !session.hasNoTerminal
+            let audible = !session.hasNoTerminal && !isMuted(session.id)
             switch session.state {
             case .needsYou:
                 attention = true
