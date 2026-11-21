@@ -68,14 +68,14 @@ enum TerminalActivator {
         }
     }
 
-    private static func isID(_ value: String) -> Bool {
+    static func isID(_ value: String) -> Bool {
         !value.isEmpty && value.allSatisfy { $0.isHexDigit || $0 == "-" }
     }
 
     // MARK: iTerm2 and Terminal
 
     /// Only device paths like /dev/ttys003 go into a script.
-    private static func validTTY(_ value: String) -> String? {
+    static func validTTY(_ value: String) -> String? {
         let name = value.hasPrefix("/dev/") ? value.dropFirst(5) : ""
         guard name.hasPrefix("tty"), name.count > 3,
               name.allSatisfy({ $0.isLetter || $0.isNumber }) else { return nil }

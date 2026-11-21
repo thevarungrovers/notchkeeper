@@ -172,6 +172,25 @@ When a newer version exists, Settings shows it with the update steps, and the
 menu bar menu gets a "Version … Available" item. Turn the check off with
 **Check for updates** in Settings.
 
+## Testing
+
+```sh
+./test.sh
+```
+
+The tests use Swift Testing and run with only the Command Line Tools;
+`test.sh` points the compiler at Swift Testing's macro plugin, which it
+doesn't find on its own without Xcode. They cover:
+
+- **The hook script**, run the way Claude Code runs it, with `HOME` pointed at
+  a temporary folder: states, messages, titles, turn timing, terminal fields,
+  and bad input.
+- **Connect, Update and Disconnect**, against throwaway home folders, so your
+  real `~/.claude/settings.json` is never touched.
+- **The status list**: sorting, idle detection and cleanup.
+- **Update checks**, against a local git repository instead of GitHub.
+- **Time labels and terminal-tab helpers.**
+
 ## Versioning
 
 The version lives in the [`VERSION`](VERSION) file, and `build.sh` writes it

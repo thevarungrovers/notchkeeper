@@ -223,16 +223,19 @@ private struct SessionRow: View {
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
-    /// Working: how long the current turn has been running. Otherwise: how
-    /// long ago the session last changed (finished, asked, failed, went quiet).
     private func timeLabel(at date: Date) -> String {
+        TimeLabel.text(for: session, at: date)
+    }
+}
+
+enum TimeLabel {
+    /// Working: how long the current turn has been running. Otherwise: how
+    /// long ago the session last changed.
+    static func text(for session: Session, at date: Date) -> String {
         if session.state == .working {
-            return Self.duration(Int(date.timeIntervalSince(session.started)))
+            return duration(Int(date.timeIntervalSince(session.started)))
         }
-        let seconds = Int(date.timeIntervalSince(session.ts))
-        if seconds < 60 { return "now" }
-        if seconds < 3600 { return "\(seconds / 60)m" }
-        return "\(seconds / 3600)h"
+        return age(Int(date.timeIntervalSince(session.ts)))
     }
 
     static func duration(_ seconds: Int) -> String {
@@ -241,6 +244,12 @@ private struct SessionRow: View {
         if s < 3600 { return "\(s / 60)m" }
         let minutes = (s % 3600) / 60
         return minutes == 0 ? "\(s / 3600)h" : "\(s / 3600)h \(minutes)m"
+    }
+
+    static func age(_ seconds: Int) -> String {
+        if seconds < 60 { return "now" }
+        if seconds < 3600 { return "\(seconds / 60)m" }
+        return "\(seconds / 3600)h"
     }
 }
 
