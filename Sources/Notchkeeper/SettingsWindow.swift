@@ -57,6 +57,16 @@ struct SettingsView: View {
                         Button("Open Login Items…") { settings.openLoginItemsSettings() }
                     }
                 }
+                Toggle(isOn: $settings.showMenuBarIcon) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Show icon in menu bar")
+                        if !settings.showMenuBarIcon {
+                            Text("To get back to Settings, open Notchkeeper from Finder or Spotlight.")
+                                .font(.system(size: 11))
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
                 Toggle("Expand the notch when a session needs you", isOn: $settings.autoExpand)
                 Stepper(
                     "Keep it open for \(settings.autoExpandSeconds) seconds",
@@ -120,6 +130,16 @@ struct SettingsView: View {
                 legendRow(.done, "Finished", "Your turn. Pulses while other sessions still work")
                 legendRow(.working, "Working", "Claude is running")
                 legendRow(.idle, "Idle", "No activity for a while, probably interrupted")
+            }
+
+            Section {
+                HStack {
+                    Text("Notchkeeper keeps running in the background to watch your sessions.")
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer()
+                    Button("Quit Notchkeeper") { NSApp.terminate(nil) }
+                }
             }
         }
         .formStyle(.grouped)

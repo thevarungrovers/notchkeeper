@@ -16,8 +16,8 @@ windows or alt-tabbing through terminals.
   softer sound.
 - **Settings window**: open the app from Finder or Spotlight, or choose
   Settings… from the menu bar icon, to change sounds, auto-expand, the idle
-  timeout, the visible row count and open-at-login, and to check that the
-  Claude Code hooks are connected.
+  timeout, the visible row count, open-at-login and whether the menu bar icon
+  shows, to connect Claude Code, or to quit.
 
 | Dot | State | Meaning |
 |---|---|---|

@@ -3,6 +3,13 @@
 Notchkeeper uses [semantic versioning](https://semver.org): the middle number
 goes up for new features, the last number for fixes.
 
+## 0.8.0
+
+- Settings has a Quit Notchkeeper button.
+- Show icon in menu bar, under General, hides or shows the menu bar icon.
+  With it hidden, open Notchkeeper from Finder or Spotlight to get back to
+  Settings.
+
 ## 0.7.1
 
 - Clicking a session that hasn't run a hook since the update (so its status

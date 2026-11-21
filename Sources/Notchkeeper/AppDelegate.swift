@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let store = StatusStore()
@@ -9,6 +10,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var loginItem: NSMenuItem?
     private var updateItem: NSMenuItem?
     private var launchedAsLoginItem = false
+    private var cancellables: Set<AnyCancellable> = []
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         // Only the launch AppleEvent says whether macOS started us at login.
@@ -58,6 +60,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         item.menu = menu
         statusItem = item
         loginItem = login
+
+        AppSettings.shared.$showMenuBarIcon
+            .receive(on: DispatchQueue.main)
+            .sink { [weak item] show in item?.isVisible = show }
+            .store(in: &cancellables)
         updateItem = update
     }
 
