@@ -8,6 +8,16 @@ enum NotchStyle {
     static let rowHeight: CGFloat = 48
     static let listBottomPadding: CGFloat = 8
     static let cornerRadius: CGFloat = 10
+    static let expandedCornerRadius: CGFloat = 18
+
+    /// Opening and closing the notch. A spring settles the way the Dynamic Island does.
+    static let morph = Animation.spring(response: 0.36, dampingFraction: 0.86)
+    /// How long the morph takes to settle, before the window shrinks back.
+    static let morphSettle: TimeInterval = 0.45
+
+    static func expandedHeight(notchHeight: CGFloat, sessions: Int, maxRows: Int) -> CGFloat {
+        notchHeight + CGFloat(min(max(sessions, 1), maxRows)) * rowHeight + listBottomPadding
+    }
 
     static let needsYou = Color(red: 255 / 255, green: 176 / 255, blue: 32 / 255) // #FFB020
     static let error = Color(red: 255 / 255, green: 107 / 255, blue: 107 / 255)   // #FF6B6B
@@ -43,61 +53,33 @@ struct NotchView: View {
     @ObservedObject var ui: NotchUIState
     @ObservedObject private var settings = AppSettings.shared
 
-    private var hasEar: Bool { !ui.expanded && !store.sessions.isEmpty }
-
-    private var shapeWidth: CGFloat {
-        ui.expanded
-            ? NotchStyle.expandedWidth
-            : ui.notchWidth + (hasEar ? NotchStyle.earWidth : 0)
-    }
-
     var body: some View {
-        VStack(spacing: 0) {
-            topBand
-            if ui.expanded { sessionList }
-        }
-        .frame(width: shapeWidth)
-        .background(
-            UnevenRoundedRectangle(
-                bottomLeadingRadius: NotchStyle.cornerRadius,
-                bottomTrailingRadius: NotchStyle.cornerRadius
-            )
-            .fill(Color.black)
-        )
-        // The panel stays centered on the notch; shift the shape so the
-        // single ear sticks out on the right only.
-        .offset(x: hasEar ? NotchStyle.earWidth / 2 : 0)
-        .animation(.easeOut(duration: 0.2), value: store.sessions)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        NotchMorph(progress: ui.expanded ? 1 : 0, parent: self)
+            .animation(.easeOut(duration: 0.2), value: store.sessions.count)
     }
 
-    /// The band that sits in front of the physical notch: ears when collapsed,
-    /// a header when expanded.
-    private var topBand: some View {
-        ZStack {
-            if ui.expanded {
-                HStack {
-                    Text("Notchkeeper")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundColor(.white)
-                    Spacer()
-                    Text(summary)
-                        .font(.system(size: 11))
-                        .foregroundColor(.white.opacity(0.6))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                }
-                .padding(.horizontal, 14)
-                .transition(.opacity)
-            } else if let top = store.sessions.first {
-                HStack {
-                    Spacer()
-                    StatusDot(state: top.state, pulsing: earPulses(top: top.state))
-                        .frame(width: NotchStyle.earWidth)
-                }
-                .transition(.opacity)
-            }
+    /// The ear's dot, which sits in front of the physical notch when collapsed.
+    @ViewBuilder fileprivate var earDot: some View {
+        if let top = store.sessions.first {
+            StatusDot(state: top.state, pulsing: earPulses(top: top.state))
+                .frame(width: NotchStyle.earWidth)
         }
+    }
+
+    /// The header that replaces the ear when expanded.
+    fileprivate var header: some View {
+        HStack {
+            Text("Notchkeeper")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundColor(.white)
+            Spacer()
+            Text(summary)
+                .font(.system(size: 11))
+                .foregroundColor(.white.opacity(0.6))
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+        }
+        .padding(.horizontal, 14)
         .frame(height: ui.notchHeight)
     }
 
@@ -119,7 +101,7 @@ struct NotchView: View {
         return parts.isEmpty ? "idle" : parts.joined(separator: ", ")
     }
 
-    private var sessionList: some View {
+    fileprivate var sessionList: some View {
         Group {
             if store.sessions.isEmpty {
                 Text("No active sessions")
@@ -142,8 +124,71 @@ struct NotchView: View {
             }
         }
         .padding(.bottom, NotchStyle.listBottomPadding)
-        .transition(.opacity)
     }
+
+    fileprivate var collapsedWidth: CGFloat {
+        ui.notchWidth + (store.sessions.isEmpty ? 0 : NotchStyle.earWidth)
+    }
+
+    fileprivate var expandedHeight: CGFloat {
+        NotchStyle.expandedHeight(notchHeight: ui.notchHeight, sessions: store.sessions.count,
+                                  maxRows: settings.maxVisibleRows)
+    }
+}
+
+/// Draws the notch at any point between collapsed (0) and expanded (1).
+/// Size, corner radius, position and the content's fade all follow this one
+/// animated value, and everything is clipped to the black shape, so nothing
+/// shows outside it while it grows or shrinks.
+struct NotchMorph: View, Animatable {
+    var progress: CGFloat
+    let parent: NotchView
+
+    var animatableData: CGFloat {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    var body: some View {
+        let p = progress
+        let ui = parent.ui
+        let hasEar = !parent.store.sessions.isEmpty
+        let width = lerp(parent.collapsedWidth, NotchStyle.expandedWidth, p)
+        let height = lerp(ui.notchHeight, parent.expandedHeight, p)
+        let radius = lerp(NotchStyle.cornerRadius, NotchStyle.expandedCornerRadius, p)
+        // The window stays centered on the notch; collapsed, the shape shifts
+        // so its single ear sticks out on the right only.
+        let offset = lerp(hasEar ? NotchStyle.earWidth / 2 : 0, 0, p)
+        // The ear fades out early and the content fades in late, so they
+        // never overlap and the content only shows once there's room for it.
+        let earOpacity = clamp(1 - p / 0.35)
+        let contentOpacity = clamp((p - 0.55) / 0.45)
+
+        ZStack(alignment: .top) {
+            HStack {
+                Spacer()
+                parent.earDot
+            }
+            .frame(width: width, height: ui.notchHeight)
+            .opacity(earOpacity)
+
+            VStack(spacing: 0) {
+                parent.header
+                parent.sessionList
+            }
+            .frame(width: NotchStyle.expandedWidth)
+            .opacity(contentOpacity)
+            .allowsHitTesting(p > 0.95)
+        }
+        .frame(width: width, height: height, alignment: .top)
+        .background(Color.black)
+        .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: radius, bottomTrailingRadius: radius))
+        .offset(x: offset)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+
+    private func lerp(_ a: CGFloat, _ b: CGFloat, _ t: CGFloat) -> CGFloat { a + (b - a) * t }
+    private func clamp(_ x: CGFloat) -> CGFloat { min(max(x, 0), 1) }
 }
 
 private struct SessionRow: View {

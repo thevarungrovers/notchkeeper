@@ -3,6 +3,12 @@
 Notchkeeper uses [semantic versioning](https://semver.org): the middle number
 goes up for new features, the last number for fixes.
 
+## 0.8.2
+
+- Opening and closing the notch is smooth. The shape's size, corner radius
+  and position follow one spring animation, and its content is clipped to the
+  shape, so rows no longer appear outside it while it grows or shrinks.
+
 ## 0.8.1
 
 - Sessions with no terminal, such as `claude -p` runs from scripts, no longer

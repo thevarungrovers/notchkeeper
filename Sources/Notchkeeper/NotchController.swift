@@ -28,6 +28,7 @@ final class NotchController {
     private var mouseTimer: Timer?
     private var collapseAt: Date?
     private var holdUntil = Date.distantPast
+    private var collapsing = false
     private var cancellables: Set<AnyCancellable> = []
 
     init(store: StatusStore) {
@@ -117,8 +118,10 @@ final class NotchController {
     }
 
     private var expandedFrame: NSRect {
-        let rows = CGFloat(min(max(store.sessions.count, 1), AppSettings.shared.maxVisibleRows))
-        let height = ui.notchHeight + rows * NotchStyle.rowHeight + NotchStyle.listBottomPadding
+        let height = NotchStyle.expandedHeight(
+            notchHeight: ui.notchHeight, sessions: store.sessions.count,
+            maxRows: AppSettings.shared.maxVisibleRows
+        )
         return NSRect(
             x: notchCenterX - NotchStyle.expandedWidth / 2, y: screenTop - height,
             width: NotchStyle.expandedWidth, height: height
@@ -126,24 +129,28 @@ final class NotchController {
     }
 
     private func layout() {
-        panel.setFrame(ui.expanded ? expandedFrame : collapsedFrame, display: true)
+        // While the shape shrinks, the window keeps its expanded size so the
+        // animation isn't cut off; it shrinks once the morph has settled.
+        panel.setFrame(ui.expanded || collapsing ? expandedFrame : collapsedFrame, display: true)
     }
 
     private func expand(holdFor seconds: TimeInterval = 0) {
         holdUntil = max(holdUntil, Date().addingTimeInterval(seconds))
         collapseAt = nil
         guard !ui.expanded else { return }
-        panel.setFrame(expandedFrame, display: true) // grow first so the content has room
-        withAnimation(.easeOut(duration: 0.2)) { ui.expanded = true }
+        collapsing = false
+        panel.setFrame(expandedFrame, display: true) // grow first so the shape has room
+        withAnimation(NotchStyle.morph) { ui.expanded = true }
     }
 
     private func collapse() {
         guard ui.expanded else { return }
         collapseAt = nil
-        withAnimation(.easeOut(duration: 0.2)) { ui.expanded = false }
-        // Shrink the panel only after the content animation has finished.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
-            guard let self, !self.ui.expanded else { return }
+        collapsing = true
+        withAnimation(NotchStyle.morph) { ui.expanded = false }
+        DispatchQueue.main.asyncAfter(deadline: .now() + NotchStyle.morphSettle) { [weak self] in
+            guard let self, self.collapsing, !self.ui.expanded else { return }
+            self.collapsing = false
             self.layout()
         }
     }
