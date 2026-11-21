@@ -10,6 +10,11 @@ let package = Package(
         .executableTarget(
             name: "Notchkeeper",
             path: "Sources/Notchkeeper"
-        )
+        ),
+        .testTarget(
+            name: "NotchkeeperTests",
+            dependencies: ["Notchkeeper"],
+            path: "Tests/NotchkeeperTests"
+        ),
     ]
 )

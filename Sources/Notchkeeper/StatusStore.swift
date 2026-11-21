@@ -48,12 +48,16 @@ final class StatusStore: ObservableObject {
     /// Called when a session newly needs attention (waiting on you, or failed).
     var onAttention: (() -> Void)?
 
-    let directory = FileManager.default.homeDirectoryForCurrentUser
-        .appendingPathComponent(".notchkeeper/status", isDirectory: true)
+    let directory: URL
     private let settings = AppSettings.shared
     private let maxAge: TimeInterval = 12 * 60 * 60
     private var timer: Timer?
     private var knownStates: [String: SessionState]?
+
+    init(directory: URL = FileManager.default.homeDirectoryForCurrentUser
+        .appendingPathComponent(".notchkeeper/status", isDirectory: true)) {
+        self.directory = directory
+    }
 
     func start() {
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -100,7 +104,7 @@ final class StatusStore: ObservableObject {
         var cmux_surface: String?
     }
 
-    private func refresh() {
+    func refresh() {
         let fm = FileManager.default
         let urls = (try? fm.contentsOfDirectory(
             at: directory,
