@@ -132,9 +132,11 @@ session with no activity for 10 minutes (adjustable in Settings) as idle.
    the hooks from [`hooks/settings-snippet.json`](hooks/settings-snippet.json)
    to `~/.claude/settings.json`. Your other hooks and settings are kept, and
    the file is backed up next to itself first
-   (`settings.json.notchkeeper-backup-<date>`). The file is rewritten with its
-   keys in alphabetical order. Then restart any Claude Code sessions that are
-   already running; sessions load hooks when they start.
+   (`settings.json.notchkeeper-backup-<date>`). Only Notchkeeper's hook
+   entries change; the file keeps its key order and layout (this uses `jq`;
+   without it, the file is rewritten with its keys sorted). Then restart any
+   Claude Code sessions that are already running; sessions load hooks when
+   they start.
 
    After updating Notchkeeper, Settings shows **Update Connection** if the
    hooks changed. **Disconnect** removes everything Connect added.

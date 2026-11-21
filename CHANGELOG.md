@@ -3,6 +3,13 @@
 Notchkeeper uses [semantic versioning](https://semver.org): the middle number
 goes up for new features, the last number for fixes.
 
+## 0.10.1
+
+- Connect, Update Connection and Disconnect keep `settings.json` as you laid
+  it out: same key order, same two-space style, events in the same place.
+  Only Notchkeeper's hook entries change. This uses `jq`, included with
+  macOS 15 and later; without it, the file is written as before.
+
 ## 0.10.0
 
 - Mute one session from its row: hovering a row shows a bell next to the ×;
