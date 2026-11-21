@@ -3,6 +3,12 @@
 Notchkeeper uses [semantic versioning](https://semver.org): the middle number
 goes up for new features, the last number for fixes.
 
+## 0.11.0
+
+- A speaker button next to "Notchkeeper" in the opened notch mutes all
+  sounds, and shows a crossed-out speaker while they're off. It's the same
+  switch as Play sounds in Settings.
+
 ## 0.10.1
 
 - Connect, Update Connection and Disconnect keep `settings.json` as you laid
