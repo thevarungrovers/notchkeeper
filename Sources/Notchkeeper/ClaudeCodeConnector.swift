@@ -21,13 +21,17 @@ final class ClaudeCodeConnector: ObservableObject {
     private let fm = FileManager.default
     private let home: URL
     private let resources: URL?
+    /// Edits settings.json when available, keeping its key order and layout.
+    private let jq: String?
 
     init(
         home: URL = FileManager.default.homeDirectoryForCurrentUser,
-        resources: URL? = Bundle.main.resourceURL
+        resources: URL? = Bundle.main.resourceURL,
+        jq: String? = ClaudeCodeConnector.findJQ()
     ) {
         self.home = home
         self.resources = resources
+        self.jq = jq
     }
 
     private var installedScript: URL { home.appendingPathComponent(".notchkeeper/hooks/\(Self.scriptName)") }
@@ -100,12 +104,14 @@ final class ClaudeCodeConnector: ObservableObject {
 
             var settings = try readSettings()
             let backup = try backUpSettings()
-            var hooks = Self.removingOurs(from: settings["hooks"] as? [String: Any] ?? [:])
-            for (event, groups) in wanted {
-                hooks[event] = Self.groups(hooks[event]) + groups
+            if !editWithJQ(Self.jqConnect) {
+                var hooks = Self.removingOurs(from: settings["hooks"] as? [String: Any] ?? [:])
+                for (event, groups) in wanted {
+                    hooks[event] = Self.groups(hooks[event]) + groups
+                }
+                settings["hooks"] = hooks
+                try writeSettings(settings)
             }
-            settings["hooks"] = hooks
-            try writeSettings(settings)
 
             var text = "Connected. Restart any running Claude Code sessions to start seeing them."
             if let backup { text += " Your previous settings were saved as \(backup)." }
@@ -120,9 +126,11 @@ final class ClaudeCodeConnector: ObservableObject {
         do {
             var settings = try readSettings()
             let backup = try backUpSettings()
-            let hooks = Self.removingOurs(from: settings["hooks"] as? [String: Any] ?? [:])
-            if hooks.isEmpty { settings.removeValue(forKey: "hooks") } else { settings["hooks"] = hooks }
-            try writeSettings(settings)
+            if !editWithJQ(Self.jqDisconnect) {
+                let hooks = Self.removingOurs(from: settings["hooks"] as? [String: Any] ?? [:])
+                if hooks.isEmpty { settings.removeValue(forKey: "hooks") } else { settings["hooks"] = hooks }
+                try writeSettings(settings)
+            }
             if fm.fileExists(atPath: installedScript.path) { try fm.removeItem(at: installedScript) }
 
             var text = "Disconnected. Running sessions keep reporting until they restart."
@@ -166,6 +174,55 @@ final class ClaudeCodeConnector: ObservableObject {
         data.append(0x0A)
         try data.write(to: settingsFile, options: .atomic)
     }
+
+    /// Rewrites settings.json with a jq program, which keeps the file's key
+    /// order and two-space layout, so only the hook entries change. Returns
+    /// false when jq isn't available, there's no file yet, or jq fails; the
+    /// caller then writes the file itself.
+    private func editWithJQ(_ program: String) -> Bool {
+        guard
+            let jq, fm.fileExists(atPath: settingsFile.path),
+            let snippet = bundledSnippet,
+            let output = TerminalLocator.output(jq, [
+                "--indent", "2", "--slurpfile", "snippet", snippet.path, program, settingsFile.path,
+            ]),
+            let data = output.data(using: .utf8),
+            (try? JSONSerialization.jsonObject(with: data)) is [String: Any]
+        else { return false }
+        return (try? data.write(to: settingsFile, options: .atomic)) != nil
+    }
+
+    /// jq versions of `removingOurs`, and of Connect and Disconnect. Events
+    /// keep their place in the file: Notchkeeper's entries are taken out of
+    /// each event and, on Connect, put back in the same event, and an event
+    /// is only dropped if nothing is left in it.
+    private static let jqStrip = """
+    def ours: (.command? // "") | tostring | contains("\(scriptName)");
+    def without_ours: with_entries(
+        if (.value | type) == "array" then
+            .value |= map(
+                if type == "object" and (.hooks | type) == "array" then
+                    (.hooks | length) as $n
+                    | .hooks |= map(select(ours | not))
+                    | if $n > 0 and (.hooks | length) == 0 then empty else . end
+                else . end
+            )
+        else . end
+    );
+    def without_empty_events: with_entries(select((.value | type) != "array" or (.value | length) > 0));
+    """
+
+    static let jqConnect = jqStrip + """
+    ((.hooks // {}) | without_ours) as $kept
+    | .hooks = (reduce ($snippet[0].hooks | to_entries[]) as $e
+        ($kept; .[$e.key] = ((.[$e.key] // []) + $e.value))
+      | without_empty_events)
+    """
+
+    static let jqDisconnect = jqStrip + """
+    ((.hooks // {}) | without_ours | without_empty_events) as $kept
+    | if ($kept | length) == 0 then del(.hooks) else .hooks = $kept end
+    """
 
     private static let stampFormatter: DateFormatter = {
         let f = DateFormatter()
@@ -213,20 +270,14 @@ final class ClaudeCodeConnector: ObservableObject {
     // MARK: jq
 
     /// The hook script needs jq. macOS 15 and later include it in /usr/bin.
-    static func jqAvailable() -> Bool {
+    static func jqAvailable() -> Bool { findJQ() != nil }
+
+    /// jq's path: a usual install location, or wherever the login shell finds it.
+    static func findJQ() -> String? {
         let known = ["/usr/bin/jq", "/opt/homebrew/bin/jq", "/usr/local/bin/jq"]
-        if known.contains(where: { FileManager.default.isExecutableFile(atPath: $0) }) { return true }
-        let shell = Process()
-        shell.executableURL = URL(fileURLWithPath: "/bin/zsh")
-        shell.arguments = ["-lc", "command -v jq"]
-        shell.standardOutput = FileHandle.nullDevice
-        shell.standardError = FileHandle.nullDevice
-        do {
-            try shell.run()
-            shell.waitUntilExit()
-            return shell.terminationStatus == 0
-        } catch {
-            return false
-        }
+        if let path = known.first(where: { FileManager.default.isExecutableFile(atPath: $0) }) { return path }
+        let found = TerminalLocator.output("/bin/zsh", ["-lc", "command -v jq"])?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return FileManager.default.isExecutableFile(atPath: found) ? found : nil
     }
 }

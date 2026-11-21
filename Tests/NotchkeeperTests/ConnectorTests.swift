@@ -137,6 +137,81 @@ import Testing
         #expect(c.lastResult?.ok == false)
     }
 
+    // MARK: Keeping the file's layout
+
+    /// A settings file laid out the way Claude Code writes it: two-space
+    /// indent, keys in the user's order (not alphabetical).
+    let userFile = """
+    {
+      "model": "opus",
+      "permissions": {
+        "allow": [
+          "Bash(ls:*)"
+        ]
+      },
+      "hooks": {
+        "Stop": [
+          {
+            "hooks": [
+              {
+                "type": "command",
+                "command": "my-stop.sh",
+                "timeout": 60
+              }
+            ]
+          }
+        ]
+      },
+      "alwaysThinkingEnabled": true
+    }
+
+    """
+
+    @Test func connectKeepsKeyOrderAndLayout() throws {
+        try #require(ClaudeCodeConnector.findJQ() != nil, "jq is needed for this test")
+        home.write(".claude/settings.json", userFile)
+        connector().connect()
+        let text = try String(contentsOf: settingsFile, encoding: .utf8)
+        #expect(!text.contains("\" : "))
+        let keys = ["\"model\"", "\"permissions\"", "\"hooks\"", "\"alwaysThinkingEnabled\""]
+        let positions = keys.compactMap { text.range(of: $0)?.lowerBound }
+        #expect(positions.count == keys.count && positions == positions.sorted())
+        #expect(text.hasPrefix("{\n  \"model\": \"opus\",\n  \"permissions\": {"))
+        #expect(ourHandlerCount() == snippetEventCount)
+        let stop = text.range(of: "\"Stop\"")!.lowerBound
+        #expect(text.range(of: "my-stop.sh")!.lowerBound > stop)
+    }
+
+    @Test func connectThenDisconnectGivesBackTheSameFile() throws {
+        try #require(ClaudeCodeConnector.findJQ() != nil, "jq is needed for this test")
+        home.write(".claude/settings.json", userFile)
+        let c = connector()
+        c.connect()
+        c.disconnect()
+        #expect(try String(contentsOf: settingsFile, encoding: .utf8) == userFile)
+    }
+
+    @Test func connectingAgainLeavesTheFileUnchanged() throws {
+        try #require(ClaudeCodeConnector.findJQ() != nil, "jq is needed for this test")
+        home.write(".claude/settings.json", userFile)
+        let c = connector()
+        c.connect()
+        let first = try String(contentsOf: settingsFile, encoding: .utf8)
+        c.connect()
+        #expect(try String(contentsOf: settingsFile, encoding: .utf8) == first)
+    }
+
+    @Test func worksWithoutJQ() {
+        home.write(".claude/settings.json", userFile)
+        let c = ClaudeCodeConnector(home: home.url, resources: resources, jq: nil)
+        c.connect()
+        #expect(c.status == .connected)
+        #expect(ourHandlerCount() == snippetEventCount)
+        #expect(settings()["model"] as? String == "opus")
+        c.disconnect()
+        #expect(ourHandlerCount() == 0)
+    }
+
     @Test func isUnavailableOutsideTheAppBundle() {
         let c = ClaudeCodeConnector(home: home.url, resources: nil)
         c.check()
