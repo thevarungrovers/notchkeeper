@@ -4,8 +4,11 @@ import SwiftUI
 
 final class NotchUIState: ObservableObject {
     @Published var expanded = false
+    /// The closed notch or pill.
     @Published var notchWidth: CGFloat = 160
     @Published var notchHeight: CGFloat = 32
+    /// The opened panel's width: fixed on a notch, the pill setting elsewhere.
+    @Published var expandedWidth: CGFloat = NotchStyle.expandedWidth
     @Published var hoveredSessionID: String?
 }
 
@@ -30,6 +33,14 @@ final class NotchController {
     private var holdUntil = Date.distantPast
     private var collapsing = false
     private var cancellables: Set<AnyCancellable> = []
+    private let displays = Displays.shared
+    private let settings = AppSettings.shared
+    /// The screen currently showing the notch or pill.
+    private var currentScreenID: UInt32?
+    /// With "Follow the mouse": the screen the pointer moved to, and since when.
+    private var pendingScreen: (id: UInt32, since: Date)?
+    /// How long the pointer must rest on another screen before the notch follows.
+    private static let followDelay: TimeInterval = 0.3
 
     init(store: StatusStore) {
         self.store = store
@@ -42,23 +53,31 @@ final class NotchController {
             .sink { [weak self] _ in self?.layout() }
             .store(in: &cancellables)
 
-        AppSettings.shared.$maxVisibleRows
+        settings.$maxVisibleRows
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.layout() }
             .store(in: &cancellables)
 
-        store.onAttention = { [weak self] in
-            let settings = AppSettings.shared
-            guard settings.autoExpand else { return }
-            self?.expand(holdFor: TimeInterval(settings.autoExpandSeconds))
-        }
-
-        NotificationCenter.default.addObserver(
-            forName: NSApplication.didChangeScreenParametersNotification,
-            object: nil, queue: .main
-        ) { [weak self] _ in
+        // Re-measure when monitors come or go, or the screen or pill settings change.
+        Publishers.MergeMany(
+            displays.$screens.map { _ in () }.eraseToAnyPublisher(),
+            settings.$displayChoice.map { _ in () }.eraseToAnyPublisher(),
+            settings.$pillWidth.map { _ in () }.eraseToAnyPublisher(),
+            settings.$pillMatchesMenuBar.map { _ in () }.eraseToAnyPublisher(),
+            settings.$pillHeight.map { _ in () }.eraseToAnyPublisher(),
+            settings.$pillOpenWidth.map { _ in () }.eraseToAnyPublisher()
+        )
+        .dropFirst(6)
+        .receive(on: DispatchQueue.main)
+        .sink { [weak self] in
             self?.measure()
             self?.layout()
+        }
+        .store(in: &cancellables)
+
+        store.onAttention = { [weak self] in
+            guard let self, self.settings.autoExpand else { return }
+            self.expand(holdFor: TimeInterval(self.settings.autoExpandSeconds))
         }
 
         mouseTimer = Timer.scheduledTimer(withTimeInterval: 0.08, repeats: true) { [weak self] _ in
@@ -86,26 +105,48 @@ final class NotchController {
         self.panel = panel
     }
 
-    /// Finds the notch (preferring a screen that has one) or falls back to a
-    /// pill the height of the menu bar on notchless screens.
+    /// Picks the screen (per the "Show on" choice) and sizes the notch, or
+    /// the pill on a screen without a notch.
     private func measure() {
-        guard let screen = NSScreen.screens.first(where: { $0.safeAreaInsets.top > 0 })
-            ?? NSScreen.main else { return }
+        guard let screen = DisplayRules.target(
+            choice: settings.displayChoice, screens: displays.screens,
+            mouse: NSEvent.mouseLocation, current: currentScreenID
+        ) else { return }
+        currentScreenID = screen.id
+        pendingScreen = nil
 
-        screenTop = screen.frame.maxY
-        let inset = screen.safeAreaInsets.top
+        let geometry = DisplayRules.geometry(
+            on: screen,
+            pillWidth: settings.pillWidth,
+            pillHeight: settings.pillMatchesMenuBar ? nil : settings.pillHeight,
+            pillOpenWidth: settings.pillOpenWidth,
+            notchOpenWidth: NotchStyle.expandedWidth
+        )
+        screenTop = geometry.top
+        notchCenterX = geometry.centerX
+        ui.notchWidth = geometry.closedWidth
+        ui.notchHeight = geometry.closedHeight
+        ui.expandedWidth = geometry.openWidth
+    }
 
-        if inset > 0,
-           let left = screen.auxiliaryTopLeftArea,
-           let right = screen.auxiliaryTopRightArea {
-            ui.notchWidth = right.minX - left.maxX
-            ui.notchHeight = inset
-            notchCenterX = (left.maxX + right.minX) / 2
+    /// With "Follow the mouse", moves to the pointer's screen once it has
+    /// rested there briefly, and only while closed, never mid-animation.
+    private func followMouse(_ mouse: CGPoint) {
+        guard settings.displayChoice == .followMouse, displays.screens.count > 1,
+              !ui.expanded, !collapsing,
+              let under = DisplayRules.target(choice: .followMouse, screens: displays.screens, mouse: mouse),
+              under.id != currentScreenID
+        else {
+            pendingScreen = nil
+            return
+        }
+        if let pending = pendingScreen, pending.id == under.id {
+            if Date().timeIntervalSince(pending.since) >= Self.followDelay {
+                measure()
+                layout()
+            }
         } else {
-            let menuBar = screen.frame.maxY - screen.visibleFrame.maxY
-            ui.notchWidth = 160
-            ui.notchHeight = menuBar > 0 ? menuBar : 24
-            notchCenterX = screen.frame.midX
+            pendingScreen = (under.id, Date())
         }
     }
 
@@ -123,8 +164,8 @@ final class NotchController {
             maxRows: AppSettings.shared.maxVisibleRows
         )
         return NSRect(
-            x: notchCenterX - NotchStyle.expandedWidth / 2, y: screenTop - height,
-            width: NotchStyle.expandedWidth, height: height
+            x: notchCenterX - ui.expandedWidth / 2, y: screenTop - height,
+            width: ui.expandedWidth, height: height
         )
     }
 
@@ -163,7 +204,9 @@ final class NotchController {
             hover.origin.x += NotchStyle.earWidth
             hover.size.width -= NotchStyle.earWidth
         }
-        let inside = hover.contains(NSEvent.mouseLocation)
+        let mouse = NSEvent.mouseLocation
+        let inside = hover.contains(mouse)
+        followMouse(mouse)
 
         if !ui.expanded {
             if inside { expand() }

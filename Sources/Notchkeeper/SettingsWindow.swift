@@ -32,6 +32,7 @@ struct SettingsView: View {
     @ObservedObject var store: StatusStore
     @ObservedObject var connector: ClaudeCodeConnector
     @ObservedObject var updater: UpdateChecker
+    @ObservedObject var displays = Displays.shared
 
     var body: some View {
         Form {
@@ -88,6 +89,14 @@ struct SettingsView: View {
                             .disabled(updater.checking)
                     }
                 }
+            }
+
+            if DisplayRules.showsDisplayChoice(displays.screens) {
+                showOnSection
+            }
+
+            if DisplayRules.showsPillSettings(choice: settings.displayChoice, screens: displays.screens) {
+                pillSection
             }
 
             Section {
@@ -202,6 +211,87 @@ struct SettingsView: View {
                 .shadow(color: state == .needsYou ? state.color.opacity(0.8) : .clear, radius: 4)
             Text(title).frame(width: 74, alignment: .leading)
             Text(detail).foregroundStyle(.secondary)
+        }
+    }
+
+    // MARK: Screens
+
+    /// Shown only while more than one screen is connected.
+    private var showOnSection: some View {
+        let unavailable = DisplayRules.builtInNotchUnavailableReason(displays.screens)
+        return Section {
+            displayOption(.builtInNotch, "Built-in notch",
+                          detail: unavailable.map { reason in
+                              settings.displayChoice == .builtInNotch
+                                  ? "\(reason). Using the primary display for now."
+                                  : reason
+                          } ?? "The notch on your Mac's screen",
+                          enabled: unavailable == nil)
+            displayOption(.primary, "Primary display",
+                          detail: "The screen with the menu bar, set in System Settings → Displays",
+                          enabled: true)
+            displayOption(.followMouse, "Follow the mouse",
+                          detail: "Moves to whichever screen the pointer is on",
+                          enabled: true)
+        } header: {
+            Text("Show on")
+        }
+    }
+
+    private func displayOption(_ choice: DisplayChoice, _ title: String, detail: String, enabled: Bool) -> some View {
+        let selected = settings.displayChoice == choice
+        return Button {
+            settings.displayChoice = choice
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: selected ? "largecircle.fill.circle" : "circle")
+                    .font(.system(size: 14))
+                    .foregroundStyle(selected ? Color.accentColor : Color.secondary)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                    Text(detail)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+        .opacity(enabled ? 1 : 0.5)
+    }
+
+    /// Shown only when the notch could end up on a screen without one.
+    private var pillSection: some View {
+        Section {
+            PillPreview(width: settings.pillWidth,
+                        height: settings.pillMatchesMenuBar ? 24 : settings.pillHeight,
+                        hasSessions: !store.sessions.isEmpty)
+            sliderRow("Closed width", value: $settings.pillWidth, range: AppSettings.pillWidthRange)
+            Toggle("Closed height matches the menu bar", isOn: $settings.pillMatchesMenuBar)
+            if !settings.pillMatchesMenuBar {
+                sliderRow("Closed height", value: $settings.pillHeight, range: AppSettings.pillHeightRange)
+            }
+            sliderRow("Opened width", value: $settings.pillOpenWidth, range: AppSettings.pillOpenWidthRange)
+        } header: {
+            Text("Pill")
+        } footer: {
+            Text("Used on screens without a notch. The opened height follows \"Show up to \(settings.maxVisibleRows) sessions before scrolling\" below.")
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private func sliderRow(_ title: String, value: Binding<Double>, range: ClosedRange<Double>) -> some View {
+        HStack {
+            Text(title)
+            // Rounded in the binding: a step would draw a tick for every point.
+            Slider(value: Binding(get: { value.wrappedValue }, set: { value.wrappedValue = $0.rounded() }),
+                   in: range)
+            Text("\(Int(value.wrappedValue)) pt")
+                .font(.system(size: 12).monospacedDigit())
+                .foregroundStyle(.secondary)
+                .frame(width: 48, alignment: .trailing)
         }
     }
 
@@ -357,5 +447,37 @@ private struct NotchBadge: View {
             }
         }
         .frame(width: 44, height: 44)
+    }
+}
+
+/// The closed pill at its real size, on a strip standing in for the menu bar.
+private struct PillPreview: View {
+    let width: Double
+    let height: Double
+    let hasSessions: Bool
+
+    var body: some View {
+        ZStack(alignment: .top) {
+            Rectangle()
+                .fill(Color(white: 0.5).opacity(0.25))
+                .frame(height: 24)
+            HStack(spacing: 0) {
+                Spacer().frame(width: CGFloat(width))
+                if hasSessions {
+                    Circle().fill(NotchStyle.needsYou).frame(width: 8, height: 8)
+                        .frame(width: NotchStyle.earWidth)
+                }
+            }
+            .frame(height: CGFloat(height))
+            .background(
+                UnevenRoundedRectangle(bottomLeadingRadius: NotchStyle.cornerRadius,
+                                       bottomTrailingRadius: NotchStyle.cornerRadius)
+                    .fill(Color.black)
+            )
+            .offset(x: hasSessions ? NotchStyle.earWidth / 2 : 0)
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: CGFloat(max(height, 24)) + 6, alignment: .top)
+        .clipped()
     }
 }
