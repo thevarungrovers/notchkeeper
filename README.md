@@ -65,6 +65,12 @@ device, such as `/dev/ttys003`), and for cmux, `cmux_workspace` and
 macOS ties that permission to the app's signature, and Notchkeeper is
 ad-hoc signed, so after each rebuild macOS asks again.
 
+When a status file has no terminal details (the session hasn't run a hook
+since an update, or another tool wrote it), Notchkeeper finds the session's
+Claude Code process instead: the one started with the session's ID, or else
+the only one running in the session's folder. That process's terminal device
+then leads to the right cmux pane or iTerm2 / Terminal tab.
+
 The app polls that directory once a second, so anything that writes these
 files works — other coding agents can integrate by writing the same format.
 Files older than 12 hours are treated as dead sessions and deleted.

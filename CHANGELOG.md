@@ -3,6 +3,16 @@
 Notchkeeper uses [semantic versioning](https://semver.org): the middle number
 goes up for new features, the last number for fixes.
 
+## 0.7.1
+
+- Clicking a session that hasn't run a hook since the update (so its status
+  has no terminal details) now finds its tab too. Notchkeeper looks for the
+  Claude Code process started with the session's ID, or else the only one
+  running in the session's folder, and then finds the cmux pane, iTerm2 tab
+  or Terminal tab on that process's terminal.
+- Sessions with no terminal at all, such as `claude -p` runs from scripts,
+  still just bring the terminal app forward.
+
 ## 0.7.0
 
 - Clicking a session jumps to its exact tab: the workspace and pane in cmux,
