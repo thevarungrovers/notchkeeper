@@ -16,6 +16,7 @@ final class AppSettings: ObservableObject {
     @Published var maxVisibleRows: Int { didSet { save(maxVisibleRows, "maxVisibleRows") } }
     @Published var idleMinutes: Int { didSet { save(idleMinutes, "idleMinutes") } }
     @Published var checkForUpdates: Bool { didSet { save(checkForUpdates, "checkForUpdates") } }
+    @Published var showMenuBarIcon: Bool { didSet { save(showMenuBarIcon, "showMenuBarIcon") } }
 
     /// Mirrors the system's login item state; changing it registers or unregisters the app.
     @Published private(set) var launchAtLogin = false
@@ -45,6 +46,7 @@ final class AppSettings: ObservableObject {
             "maxVisibleRows": 4,
             "idleMinutes": 10,
             "checkForUpdates": true,
+            "showMenuBarIcon": true,
         ])
         soundsEnabled = d.bool(forKey: "soundsEnabled")
         needsYouSound = d.string(forKey: "needsYouSound") ?? "Glass"
@@ -55,6 +57,7 @@ final class AppSettings: ObservableObject {
         maxVisibleRows = d.integer(forKey: "maxVisibleRows")
         idleMinutes = d.integer(forKey: "idleMinutes")
         checkForUpdates = d.bool(forKey: "checkForUpdates")
+        showMenuBarIcon = d.bool(forKey: "showMenuBarIcon")
         refreshLoginItem()
     }
 
