@@ -70,6 +70,73 @@ import Testing
         #expect(session?.cmuxSurface == "S")
     }
 
+    // MARK: Sounds
+
+    /// A store that records the sounds it would play, after a first refresh
+    /// that adopts what's on disk silently.
+    func listeningStore() -> (StatusStore, () -> [String], () -> Int) {
+        let store = StatusStore(directory: folder.url)
+        var played: [String] = []
+        var attention = 0
+        store.playSound = { played.append($0) }
+        store.onAttention = { attention += 1 }
+        store.refresh()
+        return (store, { played }, { attention })
+    }
+
+    let settings = AppSettings.shared
+
+    @Test func readsWhetherASessionHasATerminal() {
+        write("tab.json", ["state": "done", "cwd": "/tmp/t", "ts": now, "tty": "/dev/ttys003"])
+        write("background.json", ["state": "done", "cwd": "/tmp/b", "ts": now, "tty": ""])
+        write("older.json", ["state": "done", "cwd": "/tmp/o", "ts": now])
+        let flags = Dictionary(uniqueKeysWithValues: load().map { ($0.id, $0.hasNoTerminal) })
+        #expect(flags == ["tab": false, "background": true, "older": false])
+    }
+
+    @Test func sessionsInATerminalPlaySounds() {
+        write("s.json", ["state": "working", "cwd": "/tmp/s", "ts": now, "tty": "/dev/ttys003"])
+        let (store, played, attention) = listeningStore()
+        write("s.json", ["state": "needs_you", "cwd": "/tmp/s", "ts": now, "tty": "/dev/ttys003"])
+        store.refresh()
+        write("s.json", ["state": "done", "cwd": "/tmp/s", "ts": now, "tty": "/dev/ttys003"])
+        store.refresh()
+        #expect(played() == [settings.needsYouSound, settings.doneSound])
+        #expect(attention() == 1)
+    }
+
+    @Test func backgroundSessionsAreSilentButStillExpandTheNotch() {
+        write("bg.json", ["state": "working", "cwd": "/tmp/bg", "ts": now, "tty": ""])
+        let (store, played, attention) = listeningStore()
+        write("bg.json", ["state": "needs_you", "cwd": "/tmp/bg", "ts": now, "tty": ""])
+        store.refresh()
+        write("bg.json", ["state": "error", "cwd": "/tmp/bg", "ts": now, "tty": ""])
+        store.refresh()
+        write("bg.json", ["state": "done", "cwd": "/tmp/bg", "ts": now, "tty": ""])
+        store.refresh()
+        #expect(played().isEmpty)
+        #expect(attention() == 2)
+        #expect(store.sessions.map(\.id) == ["bg"])
+    }
+
+    @Test func aBackgroundSessionDoesNotSilenceOthers() {
+        write("bg.json", ["state": "working", "cwd": "/tmp/bg", "ts": now, "tty": ""])
+        write("tab.json", ["state": "working", "cwd": "/tmp/t", "ts": now, "tty": "/dev/ttys003"])
+        let (store, played, _) = listeningStore()
+        write("bg.json", ["state": "needs_you", "cwd": "/tmp/bg", "ts": now, "tty": ""])
+        write("tab.json", ["state": "done", "cwd": "/tmp/t", "ts": now, "tty": "/dev/ttys003"])
+        store.refresh()
+        #expect(played() == [settings.doneSound])
+    }
+
+    @Test func statusFromAnOlderHookStillPlaysSounds() {
+        write("old.json", ["state": "working", "cwd": "/tmp/o", "ts": now])
+        let (store, played, _) = listeningStore()
+        write("old.json", ["state": "done", "cwd": "/tmp/o", "ts": now])
+        store.refresh()
+        #expect(played() == [settings.doneSound])
+    }
+
     @Test func clearFinishedKeepsWorkingAndWaitingSessions() {
         write("w.json", ["state": "working", "cwd": "/tmp/w", "ts": now])
         write("n.json", ["state": "needs_you", "cwd": "/tmp/n", "ts": now])
