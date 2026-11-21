@@ -3,8 +3,8 @@ import AppKit
 /// Brings a session's terminal back when its row is clicked: the exact tab in
 /// cmux, iTerm2 and Terminal, otherwise the app the session runs in.
 enum TerminalActivator {
-    /// Used when the hook didn't record the app (older hook, other agents),
-    /// most preferred first. The first one running is brought forward.
+    /// Used when the app can't be worked out, most preferred first. The first
+    /// one running is brought forward.
     static let fallbackBundleIdentifiers = [
         "com.cmuxterm.app",              // cmux
         "com.mitchellh.ghostty",         // Ghostty
@@ -15,31 +15,63 @@ enum TerminalActivator {
         "com.apple.Terminal",            // Terminal
     ]
 
-    static func focus(_ session: Session) {
+    static let cmux = "com.cmuxterm.app"
+    static let iTerm = "com.googlecode.iterm2"
+    static let terminal = "com.apple.Terminal"
+
+    /// `others` are the remaining sessions, so a session whose details are
+    /// missing isn't matched to a tab another session owns.
+    static func focus(_ session: Session, others: [Session]) {
         DispatchQueue.global(qos: .userInitiated).async {
-            switch session.terminalApp {
-            case "com.cmuxterm.app":
-                selectCmuxSurface(workspace: session.cmuxWorkspace, surface: session.cmuxSurface)
-            case "com.googlecode.iterm2":
-                if let tty = validTTY(session.tty) { runAppleScript(iTermScript(tty: tty)) }
-            case "com.apple.Terminal":
-                if let tty = validTTY(session.tty) { runAppleScript(terminalScript(tty: tty)) }
-            default:
-                break
-            }
+            let app = selectTab(of: session, others: others)
             DispatchQueue.main.async {
-                if !activate(session.terminalApp) { activateFirstRunning() }
+                if !activate(app) { activateFirstRunning() }
             }
         }
     }
 
+    /// Selects the session's tab where possible and returns the app to bring forward.
+    private static func selectTab(of session: Session, others: [Session]) -> String {
+        let app = session.terminalApp
+        var tty = session.tty
+
+        if app == cmux || app.isEmpty, isID(session.cmuxWorkspace) {
+            selectCmuxSurface(workspace: session.cmuxWorkspace, surface: session.cmuxSurface)
+            return cmux
+        }
+
+        // A session that hasn't run a hook since the update has no details:
+        // find its Claude Code process instead.
+        if tty.isEmpty {
+            tty = TerminalLocator.tty(for: session, others: others) ?? ""
+        }
+        guard let device = validTTY(tty) else { return app }
+
+        if app == cmux || app.isEmpty, isRunning(cmux), let cli = cmuxCLI(),
+           let pane = TerminalLocator.cmuxPane(tty: device, cli: cli) {
+            selectCmuxSurface(workspace: pane.workspace, surface: pane.surface)
+            return cmux
+        }
+        if app == iTerm || app.isEmpty, isRunning(iTerm), runAppleScript(iTermScript(tty: device)) {
+            return iTerm
+        }
+        if app == terminal || app.isEmpty, isRunning(terminal), runAppleScript(terminalScript(tty: device)) {
+            return terminal
+        }
+        return app
+    }
+
     // MARK: Apps
+
+    private static func isRunning(_ bundleIdentifier: String) -> Bool {
+        !NSRunningApplication.runningApplications(withBundleIdentifier: bundleIdentifier).isEmpty
+    }
 
     @discardableResult
     private static func activate(_ bundleIdentifier: String) -> Bool {
         guard
             !bundleIdentifier.isEmpty,
-            !NSRunningApplication.runningApplications(withBundleIdentifier: bundleIdentifier).isEmpty,
+            isRunning(bundleIdentifier),
             let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleIdentifier)
         else { return false }
         let configuration = NSWorkspace.OpenConfiguration()
@@ -54,17 +86,18 @@ enum TerminalActivator {
 
     // MARK: cmux
 
-    /// Uses the cmux command line tool that ships inside the app.
-    private static func selectCmuxSurface(workspace: String, surface: String) {
-        guard
-            isID(workspace),
-            let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.cmuxterm.app")
-        else { return }
+    /// The cmux command line tool that ships inside the app.
+    private static func cmuxCLI() -> String? {
+        guard let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: cmux) else { return nil }
         let cli = app.appendingPathComponent("Contents/Resources/bin/cmux").path
-        guard FileManager.default.isExecutableFile(atPath: cli) else { return }
-        run(cli, ["select-workspace", "--workspace", workspace])
+        return FileManager.default.isExecutableFile(atPath: cli) ? cli : nil
+    }
+
+    private static func selectCmuxSurface(workspace: String, surface: String) {
+        guard isID(workspace), let cli = cmuxCLI() else { return }
+        _ = TerminalLocator.output(cli, ["select-workspace", "--workspace", workspace])
         if isID(surface) {
-            run(cli, ["focus-panel", "--panel", surface, "--workspace", workspace])
+            _ = TerminalLocator.output(cli, ["focus-panel", "--panel", surface, "--workspace", workspace])
         }
     }
 
@@ -92,8 +125,7 @@ enum TerminalActivator {
                             select w
                             select t
                             select s
-                            activate
-                            return
+                            return "found"
                         end if
                     end repeat
                 end repeat
@@ -110,8 +142,7 @@ enum TerminalActivator {
                     if tty of t is "\(tty)" then
                         set selected tab of w to t
                         set index of w to 1
-                        activate
-                        return
+                        return "found"
                     end if
                 end repeat
             end repeat
@@ -119,31 +150,10 @@ enum TerminalActivator {
         """
     }
 
-    /// The first time, macOS asks whether Notchkeeper may control the terminal.
-    private static func runAppleScript(_ source: String) {
-        run("/usr/bin/osascript", ["-e", source])
-    }
-
-    // MARK: Processes
-
-    private static func run(_ path: String, _ arguments: [String]) {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: path)
-        process.arguments = arguments
-        var env = ProcessInfo.processInfo.environment
-        env["CMUX_QUIET"] = "1"
-        process.environment = env
-        process.standardOutput = FileHandle.nullDevice
-        process.standardError = FileHandle.nullDevice
-        process.standardInput = FileHandle.nullDevice
-        do {
-            try process.run()
-        } catch {
-            return
-        }
-        let timeout = DispatchWorkItem { if process.isRunning { process.terminate() } }
-        DispatchQueue.global().asyncAfter(deadline: .now() + 5, execute: timeout)
-        process.waitUntilExit()
-        timeout.cancel()
+    /// True when the script found the tab. The first time, macOS asks
+    /// whether Notchkeeper may control the terminal.
+    private static func runAppleScript(_ source: String) -> Bool {
+        TerminalLocator.output("/usr/bin/osascript", ["-e", source])?
+            .trimmingCharacters(in: .whitespacesAndNewlines) == "found"
     }
 }
