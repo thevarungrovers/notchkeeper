@@ -100,6 +100,9 @@ final class NotchController {
         panel.isMovable = false
         panel.hidesOnDeactivate = false
         panel.becomesKeyOnlyIfNeeded = true
+        // Left out of screen sharing, recordings and screenshots where macOS
+        // honors it, so session names don't end up in a meeting.
+        panel.sharingType = .none
         panel.contentView = FirstMouseHostingView(rootView: NotchView(store: store, ui: ui))
         panel.orderFrontRegardless()
         self.panel = panel

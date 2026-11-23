@@ -3,6 +3,12 @@
 Notchkeeper uses [semantic versioning](https://semver.org): the middle number
 goes up for new features, the last number for fixes.
 
+## 0.14.0
+
+- The notch is left out of screen sharing, recordings and screenshots, so
+  session names don't show in a meeting. It stays on your own screen as
+  usual.
+
 ## 0.13.0
 
 - **Do Not Disturb**: no sounds and no opening by itself, failures

@@ -132,6 +132,12 @@ height and opened width. Its opened height follows "Show up to N sessions
 before scrolling". On a screen with a notch, the size follows the hardware
 and can't be changed.
 
+## Screen sharing
+
+The notch is left out of screen sharing, recordings and screenshots wherever
+macOS honors an app's request to be, so session names don't show in a
+meeting. It stays on your own screen as usual.
+
 ## Do Not Disturb
 
 While Do Not Disturb is on, Notchkeeper plays no sounds and doesn't open by
