@@ -17,6 +17,19 @@ final class AppSettings: ObservableObject {
     @Published var idleMinutes: Int { didSet { save(idleMinutes, "idleMinutes") } }
     @Published var checkForUpdates: Bool { didSet { save(checkForUpdates, "checkForUpdates") } }
     @Published var showMenuBarIcon: Bool { didSet { save(showMenuBarIcon, "showMenuBarIcon") } }
+    /// Which screen to use when more than one is connected.
+    @Published var displayChoice: DisplayChoice { didSet { save(displayChoice.rawValue, "displayChoice") } }
+    /// The pill shown on screens without a notch. Its opened height follows
+    /// maxVisibleRows, like the notch.
+    @Published var pillWidth: Double { didSet { save(pillWidth, "pillWidth") } }
+    @Published var pillMatchesMenuBar: Bool { didSet { save(pillMatchesMenuBar, "pillMatchesMenuBar") } }
+    @Published var pillHeight: Double { didSet { save(pillHeight, "pillHeight") } }
+    @Published var pillOpenWidth: Double { didSet { save(pillOpenWidth, "pillOpenWidth") } }
+
+    static let pillWidthRange: ClosedRange<Double> = 80...360
+    static let pillHeightRange: ClosedRange<Double> = 18...40
+    static let pillOpenWidthRange: ClosedRange<Double> = 320...600
+
     /// Sessions whose sounds are muted from their row, by session ID.
     @Published var mutedSessions: Set<String> {
         didSet { save(Array(mutedSessions).sorted(), "mutedSessions") }
@@ -59,6 +72,11 @@ final class AppSettings: ObservableObject {
             "idleMinutes": 10,
             "checkForUpdates": true,
             "showMenuBarIcon": true,
+            "displayChoice": DisplayChoice.builtInNotch.rawValue,
+            "pillWidth": 160.0,
+            "pillMatchesMenuBar": true,
+            "pillHeight": 24.0,
+            "pillOpenWidth": 400.0,
         ])
         soundsEnabled = d.bool(forKey: "soundsEnabled")
         needsYouSound = d.string(forKey: "needsYouSound") ?? "Glass"
@@ -71,6 +89,11 @@ final class AppSettings: ObservableObject {
         checkForUpdates = d.bool(forKey: "checkForUpdates")
         showMenuBarIcon = d.bool(forKey: "showMenuBarIcon")
         mutedSessions = Set(d.stringArray(forKey: "mutedSessions") ?? [])
+        displayChoice = DisplayChoice(rawValue: d.string(forKey: "displayChoice") ?? "") ?? .builtInNotch
+        pillWidth = d.double(forKey: "pillWidth").clamped(to: Self.pillWidthRange)
+        pillMatchesMenuBar = d.bool(forKey: "pillMatchesMenuBar")
+        pillHeight = d.double(forKey: "pillHeight").clamped(to: Self.pillHeightRange)
+        pillOpenWidth = d.double(forKey: "pillOpenWidth").clamped(to: Self.pillOpenWidthRange)
         refreshLoginItem()
     }
 
@@ -112,5 +135,11 @@ final class AppSettings: ObservableObject {
 
     func openLoginItemsSettings() {
         SMAppService.openSystemSettingsLoginItems()
+    }
+}
+
+extension Comparable {
+    func clamped(to range: ClosedRange<Self>) -> Self {
+        min(max(self, range.lowerBound), range.upperBound)
     }
 }

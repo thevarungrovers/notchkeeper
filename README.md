@@ -106,6 +106,29 @@ Claude Code sends no hook when you interrupt a turn with Esc, so such a
 session would stay "working" forever. Instead, the app shows a working
 session with no activity for 10 minutes (adjustable in Settings) as idle.
 
+## More than one screen
+
+With a second monitor connected, Settings shows **Show on**:
+
+| Option | Where it appears |
+|---|---|
+| Built-in notch (default) | The Mac's notch. Offered only while a screen with a notch is connected. |
+| Primary display | The screen with the menu bar, set in System Settings → Displays. Offered only when that screen has no notch. |
+| Follow the mouse | Whichever screen the pointer is on; it moves once the pointer rests there, and only while closed |
+
+When the primary display is the one with the notch, Primary display would
+mean the same screen as Built-in notch, so only Built-in notch and Follow the
+mouse are offered. With the lid closed, or on a Mac without a notch, Built-in
+notch isn't offered and the primary display is used; the saved choice comes
+back on its own when the notch does.
+
+On a screen without a notch, Notchkeeper draws a black tab at the top edge,
+the height of the menu bar, in place of the notch. Whenever that tab can
+appear, Settings also shows **Pill**, to change its closed width, closed
+height and opened width. Its opened height follows "Show up to N sessions
+before scrolling". On a screen with a notch, the size follows the hardware
+and can't be changed.
+
 ## Requirements
 
 - macOS 14 or later (best on a MacBook with a notch; on other screens it

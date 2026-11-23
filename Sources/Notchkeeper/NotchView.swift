@@ -165,7 +165,7 @@ struct NotchMorph: View, Animatable {
         let p = progress
         let ui = parent.ui
         let hasEar = !parent.store.sessions.isEmpty
-        let width = lerp(parent.collapsedWidth, NotchStyle.expandedWidth, p)
+        let width = lerp(parent.collapsedWidth, ui.expandedWidth, p)
         let height = lerp(ui.notchHeight, parent.expandedHeight, p)
         let radius = lerp(NotchStyle.cornerRadius, NotchStyle.expandedCornerRadius, p)
         // The window stays centered on the notch; collapsed, the shape shifts
@@ -188,7 +188,7 @@ struct NotchMorph: View, Animatable {
                 parent.header
                 parent.sessionList
             }
-            .frame(width: NotchStyle.expandedWidth)
+            .frame(width: ui.expandedWidth)
             .opacity(contentOpacity)
             .allowsHitTesting(p > 0.95)
         }

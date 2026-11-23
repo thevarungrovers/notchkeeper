@@ -32,6 +32,7 @@ struct SettingsView: View {
     @ObservedObject var store: StatusStore
     @ObservedObject var connector: ClaudeCodeConnector
     @ObservedObject var updater: UpdateChecker
+    @ObservedObject var displays = Displays.shared
 
     var body: some View {
         Form {
@@ -90,6 +91,14 @@ struct SettingsView: View {
                 }
             }
 
+            if DisplayRules.showsDisplayChoice(displays.screens) {
+                showOnSection
+            }
+
+            if DisplayRules.showsPillSettings(choice: settings.displayChoice, screens: displays.screens) {
+                pillSection
+            }
+
             Section {
                 Toggle("Play sounds", isOn: $settings.soundsEnabled)
                 soundPicker("Needs you", state: .needsYou, selection: $settings.needsYouSound)
@@ -146,8 +155,7 @@ struct SettingsView: View {
         .frame(width: 520, height: 680)
         .onChange(of: settings.needsYouSound) { _, new in settings.preview(new) }
         .onChange(of: settings.errorSound) { _, new in settings.preview(new) }
-        .onChange(of: settings.doneSound) { _, new in settings.preview(new) }
-    }
+        .onChange(of: settings.doneSound) { _, new in settings.preview(new) }    }
 
     private var header: some View {
         HStack(spacing: 14) {
@@ -202,6 +210,101 @@ struct SettingsView: View {
                 .shadow(color: state == .needsYou ? state.color.opacity(0.8) : .clear, radius: 4)
             Text(title).frame(width: 74, alignment: .leading)
             Text(detail).foregroundStyle(.secondary)
+        }
+    }
+
+    // MARK: Screens
+
+    /// Shown only while more than one screen is connected.
+    private var showOnSection: some View {
+        let choices = DisplayRules.displayChoices(displays.screens)
+        let shown = DisplayRules.shownChoice(settings.displayChoice, screens: displays.screens)
+        return Section("Show on") {
+            HStack(spacing: 10) {
+                if choices.contains(.builtInNotch) {
+                    displayOption(.builtInNotch, "Built-in notch", detail: "Your Mac's notch",
+                                  symbol: "laptopcomputer", selected: shown == .builtInNotch)
+                }
+                if choices.contains(.primary) {
+                    displayOption(.primary, "Primary display", detail: "The menu bar's screen",
+                                  symbol: "menubar.rectangle", selected: shown == .primary)
+                }
+                displayOption(.followMouse, "Follow the mouse", detail: "The pointer's screen",
+                              symbol: "cursorarrow.motionlines", selected: shown == .followMouse)
+            }
+            .padding(.vertical, 2)
+        }
+    }
+
+    /// One of the "Show on" boxes; clicking it selects it.
+    private func displayOption(_ choice: DisplayChoice, _ title: String, detail: String,
+                               symbol: String, selected: Bool) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        return Button {
+            settings.displayChoice = choice
+        } label: {
+            VStack(spacing: 6) {
+                Image(systemName: symbol)
+                    .font(.system(size: 22, weight: .light))
+                    .foregroundStyle(selected ? Color.accentColor : Color.secondary)
+                    .frame(height: 28)
+                Text(title)
+                    .font(.system(size: 12, weight: .medium))
+                Text(detail)
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+            }
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 12)
+            .padding(.horizontal, 6)
+            .background(shape.fill(selected ? Color.accentColor.opacity(0.12) : Color.primary.opacity(0.04)))
+            .overlay(shape.strokeBorder(selected ? Color.accentColor : Color.primary.opacity(0.12),
+                                        lineWidth: selected ? 2 : 1))
+            .overlay(alignment: .topTrailing) {
+                if selected {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 13))
+                        .foregroundStyle(Color.accentColor)
+                        .padding(6)
+                }
+            }
+            .contentShape(shape)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    /// Shown only when the notch could end up on a screen without one.
+    private var pillSection: some View {
+        Section {
+            PillPreview(width: settings.pillWidth,
+                        height: settings.pillMatchesMenuBar ? 24 : settings.pillHeight,
+                        hasSessions: !store.sessions.isEmpty)
+            sliderRow("Closed width", value: $settings.pillWidth, range: AppSettings.pillWidthRange)
+            Toggle("Closed height matches the menu bar", isOn: $settings.pillMatchesMenuBar)
+            if !settings.pillMatchesMenuBar {
+                sliderRow("Closed height", value: $settings.pillHeight, range: AppSettings.pillHeightRange)
+            }
+            sliderRow("Opened width", value: $settings.pillOpenWidth, range: AppSettings.pillOpenWidthRange)
+        } header: {
+            Text("Pill")
+        } footer: {
+            Text("Used on screens without a notch. The opened height follows \"Show up to \(settings.maxVisibleRows) sessions before scrolling\" below.")
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private func sliderRow(_ title: String, value: Binding<Double>, range: ClosedRange<Double>) -> some View {
+        HStack {
+            Text(title)
+            // Rounded in the binding: a step would draw a tick for every point.
+            Slider(value: Binding(get: { value.wrappedValue }, set: { value.wrappedValue = $0.rounded() }),
+                   in: range)
+            Text("\(Int(value.wrappedValue)) pt")
+                .font(.system(size: 12).monospacedDigit())
+                .foregroundStyle(.secondary)
+                .frame(width: 48, alignment: .trailing)
         }
     }
 
@@ -357,5 +460,37 @@ private struct NotchBadge: View {
             }
         }
         .frame(width: 44, height: 44)
+    }
+}
+
+/// The closed pill at its real size, on a strip standing in for the menu bar.
+private struct PillPreview: View {
+    let width: Double
+    let height: Double
+    let hasSessions: Bool
+
+    var body: some View {
+        ZStack(alignment: .top) {
+            Rectangle()
+                .fill(Color(white: 0.5).opacity(0.25))
+                .frame(height: 24)
+            HStack(spacing: 0) {
+                Spacer().frame(width: CGFloat(width))
+                if hasSessions {
+                    Circle().fill(NotchStyle.needsYou).frame(width: 8, height: 8)
+                        .frame(width: NotchStyle.earWidth)
+                }
+            }
+            .frame(height: CGFloat(height))
+            .background(
+                UnevenRoundedRectangle(bottomLeadingRadius: NotchStyle.cornerRadius,
+                                       bottomTrailingRadius: NotchStyle.cornerRadius)
+                    .fill(Color.black)
+            )
+            .offset(x: hasSessions ? NotchStyle.earWidth / 2 : 0)
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: CGFloat(max(height, 24)) + 6, alignment: .top)
+        .clipped()
     }
 }
