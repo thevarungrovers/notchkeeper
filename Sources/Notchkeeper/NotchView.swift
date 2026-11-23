@@ -52,6 +52,7 @@ struct NotchView: View {
     @ObservedObject var store: StatusStore
     @ObservedObject var ui: NotchUIState
     @ObservedObject private var settings = AppSettings.shared
+    @ObservedObject private var dnd = DoNotDisturb.shared
 
     var body: some View {
         NotchMorph(progress: ui.expanded ? 1 : 0, parent: self)
@@ -59,19 +60,44 @@ struct NotchView: View {
     }
 
     /// The ear's dot, which sits in front of the physical notch when collapsed.
+    /// A small moon beside it says Do Not Disturb is on, so a notch that stays
+    /// quiet doesn't look broken.
     @ViewBuilder fileprivate var earDot: some View {
         if let top = store.sessions.first {
-            StatusDot(state: top.state, pulsing: earPulses(top: top.state))
-                .frame(width: NotchStyle.earWidth)
+            HStack(spacing: 3) {
+                if dnd.isOn {
+                    Image(systemName: "moon.fill")
+                        .font(.system(size: 7, weight: .semibold))
+                        .foregroundColor(.white.opacity(0.6))
+                }
+                StatusDot(state: top.state, pulsing: earPulses(top: top.state))
+            }
+            .frame(width: NotchStyle.earWidth)
         }
     }
 
     /// The header that replaces the ear when expanded.
+    /// Each side keeps clear of the middle, where the camera housing covers
+    /// the screen, so nothing ends up hidden behind it.
     fileprivate var header: some View {
+        let side = max((ui.expandedWidth - ui.notchWidth) / 2 - 14 - 8, 40)
+        return HStack(spacing: 0) {
+            headerButtons
+                .frame(width: side, alignment: .leading)
+            Spacer(minLength: 0)
+            Text(summary)
+                .font(.system(size: 11))
+                .foregroundColor(.white.opacity(0.6))
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .frame(width: side, alignment: .trailing)
+        }
+        .padding(.horizontal, 14)
+        .frame(height: ui.notchHeight)
+    }
+
+    private var headerButtons: some View {
         HStack(spacing: 6) {
-            Text("Notchkeeper")
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundColor(.white)
             // Mutes every session; the same switch as Play sounds in Settings.
             Button {
                 settings.soundsEnabled.toggle()
@@ -84,15 +110,21 @@ struct NotchView: View {
             }
             .buttonStyle(.plain)
             .help(settings.soundsEnabled ? "Mute all sounds" : "Turn sounds back on")
-            Spacer()
-            Text(summary)
-                .font(.system(size: 11))
-                .foregroundColor(.white.opacity(0.6))
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
+            // Do Not Disturb: on until turned off, or off for the rest of the
+            // current quiet hours. Timed options are in the menu bar and Settings.
+            Button {
+                dnd.toggle()
+            } label: {
+                Image(systemName: dnd.isOn ? "moon.fill" : "moon")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundColor(.white.opacity(dnd.isOn ? 0.85 : 0.55))
+                    .frame(width: 18, height: 18)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(dnd.isOn ? "Do Not Disturb is on. \(dnd.untilText). Click to turn it off."
+                           : "Turn on Do Not Disturb")
         }
-        .padding(.horizontal, 14)
-        .frame(height: ui.notchHeight)
     }
 
     /// Blue pulses when everything is working; green pulses when some sessions

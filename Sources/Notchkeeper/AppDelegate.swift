@@ -9,6 +9,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var statusItem: NSStatusItem?
     private var loginItem: NSMenuItem?
     private var updateItem: NSMenuItem?
+    private var dndItem: NSMenuItem?
     private var launchedAsLoginItem = false
     private var cancellables: Set<AnyCancellable> = []
 
@@ -51,10 +52,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func setUpMenuBar() {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        item.button?.image = NSImage(
-            systemSymbolName: "rectangle.topthird.inset.filled",
-            accessibilityDescription: "Notchkeeper"
-        )
 
         let menu = NSMenu()
         menu.delegate = self
@@ -65,6 +62,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let login = makeItem("Open at Login", #selector(toggleLaunchAtLogin))
         menu.addItem(login)
         menu.addItem(.separator())
+        let dnd = NSMenuItem(title: "Do Not Disturb", action: nil, keyEquivalent: "")
+        dnd.submenu = NSMenu()
+        menu.addItem(dnd)
+        menu.addItem(.separator())
         menu.addItem(makeItem("Clear Finished Sessions", #selector(clearFinished)))
         menu.addItem(makeItem("Clear All Sessions", #selector(clearAll)))
         menu.addItem(.separator())
@@ -72,6 +73,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         item.menu = menu
         statusItem = item
         loginItem = login
+        dndItem = dnd
+
+        // The menu bar icon turns into a moon while Do Not Disturb is on.
+        DoNotDisturb.shared.$isOn
+            .receive(on: DispatchQueue.main)
+            .sink { [weak item] on in
+                item?.button?.image = NSImage(
+                    systemSymbolName: on ? "moon.fill" : "rectangle.topthird.inset.filled",
+                    accessibilityDescription: on ? "Notchkeeper, Do Not Disturb on" : "Notchkeeper"
+                )
+            }
+            .store(in: &cancellables)
 
         AppSettings.shared.$showMenuBarIcon
             .receive(on: DispatchQueue.main)
@@ -110,7 +123,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         } else {
             updateItem?.isHidden = true
         }
+        if let dndItem, let submenu = dndItem.submenu { fillDNDMenu(dndItem, submenu) }
     }
+
+    /// Rebuilt each time the menu opens, so the times are current.
+    private func fillDNDMenu(_ item: NSMenuItem, _ menu: NSMenu) {
+        let dnd = DoNotDisturb.shared
+        item.state = dnd.isOn ? .on : .off
+        menu.removeAllItems()
+        if dnd.isOn {
+            let status = NSMenuItem(title: "On · \(dnd.untilText)", action: nil, keyEquivalent: "")
+            status.isEnabled = false
+            menu.addItem(status)
+            menu.addItem(makeItem("Turn Off", #selector(dndOff)))
+            menu.addItem(.separator())
+        }
+        menu.addItem(makeItem("For 1 Hour", #selector(dndForAnHour)))
+        menu.addItem(makeItem("Until \(DoNotDisturb.describe(DNDRules.nextMorning(after: Date())))",
+                              #selector(dndUntilMorning)))
+        menu.addItem(makeItem("Until I Turn It Off", #selector(dndIndefinitely)))
+        menu.addItem(.separator())
+        menu.addItem(makeItem("Quiet Hours…", #selector(showSettings)))
+    }
+
+    @objc private func dndForAnHour() { DoNotDisturb.shared.turnOn(until: Date().addingTimeInterval(60 * 60)) }
+    @objc private func dndUntilMorning() { DoNotDisturb.shared.turnOn(until: DNDRules.nextMorning(after: Date())) }
+    @objc private func dndIndefinitely() { DoNotDisturb.shared.turnOn(until: DNDRules.indefinitely) }
+    @objc private func dndOff() { DoNotDisturb.shared.turnOff() }
 
     private func makeItem(_ title: String, _ action: Selector, key: String = "") -> NSMenuItem {
         let item = NSMenuItem(title: title, action: action, keyEquivalent: key)

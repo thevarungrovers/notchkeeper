@@ -80,6 +80,7 @@ import Testing
         var attention = 0
         store.playSound = { played.append($0) }
         store.onAttention = { attention += 1 }
+        store.isQuiet = { false }
         store.refresh()
         return (store, { played }, { attention })
     }
@@ -141,6 +142,25 @@ import Testing
         write("loud.json", ["state": "done", "cwd": "/tmp/l", "ts": now, "tty": "/dev/ttys004"])
         store.refresh()
         #expect(played() == [settings.doneSound])
+    }
+
+    @Test func doNotDisturbHoldsBackSoundsAndOpeningButNotTheState() {
+        write("s.json", ["state": "working", "cwd": "/tmp/s", "ts": now, "tty": "/dev/ttys003"])
+        let (store, played, attention) = listeningStore()
+        store.isQuiet = { true }
+        write("s.json", ["state": "error", "cwd": "/tmp/s", "ts": now, "tty": "/dev/ttys003"])
+        store.refresh()
+        #expect(played().isEmpty)
+        #expect(attention() == 0)
+        #expect(store.sessions.first?.state == .error)
+
+        // Once it's off, the next change rings as usual; the missed one doesn't.
+        store.isQuiet = { false }
+        store.refresh()
+        #expect(played().isEmpty)
+        write("s.json", ["state": "needs_you", "cwd": "/tmp/s", "ts": now, "tty": "/dev/ttys003"])
+        store.refresh()
+        #expect(played() == [settings.needsYouSound])
     }
 
     @Test func statusFromAnOlderHookStillPlaysSounds() {

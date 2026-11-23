@@ -15,11 +15,14 @@ windows or alt-tabbing through terminals.
   sound and auto-expands for a few seconds. When one **finishes**, it plays a
   softer sound. Sessions with no terminal, such as `claude -p` runs from
   scripts, stay silent. To silence one session, hover its row and click the
-  bell; to silence everything, click the speaker next to "Notchkeeper".
+  bell; to silence everything, click the speaker at the top left of the
+  opened notch.
+- **Do Not Disturb** holds back the sounds and the opening by itself, for a
+  while or at set times. See [Do Not Disturb](#do-not-disturb).
 - **Settings window**: open the app from Finder or Spotlight, or choose
-  Settings… from the menu bar icon, to change sounds, auto-expand, the idle
-  timeout, the visible row count, open-at-login and whether the menu bar icon
-  shows, to connect Claude Code, or to quit.
+  Settings… from the menu bar icon, to change sounds, auto-expand, Do Not
+  Disturb, the idle timeout, the visible row count, open-at-login and whether
+  the menu bar icon shows, to connect Claude Code, or to quit.
 
 | Dot | State | Meaning |
 |---|---|---|
@@ -128,6 +131,25 @@ appear, Settings also shows **Pill**, to change its closed width, closed
 height and opened width. Its opened height follows "Show up to N sessions
 before scrolling". On a screen with a notch, the size follows the hardware
 and can't be changed.
+
+## Do Not Disturb
+
+While Do Not Disturb is on, Notchkeeper plays no sounds and doesn't open by
+itself, failures included. The dot keeps showing each session's state, with a
+small moon beside it, and the menu bar icon turns into a moon.
+
+- **For a while**: from the menu bar icon's **Do Not Disturb** menu, or
+  **Turn On** in Settings: for 1 hour, until 9:00 the next morning, or until
+  you turn it off. The moon at the top left of the opened notch turns it on
+  until you turn it off, or turns it off.
+- **Quiet hours**: in Settings, add as many ranges as you like, each with its
+  own days and times, such as 12:00–13:00 on weekdays. A range that ends at or
+  before its start runs into the next day (22:00–08:00).
+
+It's on whenever a timer or quiet hours say so. Turning it off ends the timer
+and skips the rest of the current quiet hours; the next ones apply as usual.
+This is Notchkeeper's own setting: macOS Focus doesn't let other apps read it
+without an entitlement Apple grants only to signed apps.
 
 ## Requirements
 
