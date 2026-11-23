@@ -60,6 +60,8 @@ final class StatusStore: ObservableObject {
     var playSound: (String) -> Void = { AppSettings.shared.play($0) }
     /// Whether a session's sounds are muted from its row; replaceable for tests.
     var isMuted: (String) -> Bool = { AppSettings.shared.mutedSessions.contains($0) }
+    /// Whether Do Not Disturb is on: no sounds and no opening by itself.
+    var isQuiet: () -> Bool = { DoNotDisturb.shared.isOn }
 
     /// Lists running Claude Code processes and reads their folders; replaceable for tests.
     var listClaudeProcesses: () -> [TerminalLocator.ClaudeProcess] = {
@@ -257,6 +259,8 @@ final class StatusStore: ObservableObject {
 
         // First refresh after launch: adopt what is on disk without ringing.
         guard let known = knownStates else { return }
+        // The dot still changes; only the sound and the opening are held back.
+        if isQuiet() { return }
 
         var attention = false
         var needsYou = false
