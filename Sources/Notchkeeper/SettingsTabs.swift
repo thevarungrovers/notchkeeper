@@ -30,11 +30,7 @@ struct GeneralTab: View {
                     }
                 }
                 RowDivider()
-                SwitchRow(
-                    title: "Show icon in menu bar",
-                    subtitle: settings.showMenuBarIcon ? nil : "Open Notchkeeper from Spotlight to get back here.",
-                    isOn: $settings.showMenuBarIcon
-                )
+                SwitchRow(title: "Show icon in menu bar", isOn: $settings.showMenuBarIcon)
                 if updater.isConfigured {
                     RowDivider()
                     SettingsRow {
@@ -368,16 +364,15 @@ struct SessionsTab: View {
         VStack(alignment: .leading, spacing: 16) {
             SettingsGroup {
                 StepperRow(
-                    title: "Mark as idle after", value: "\(settings.idleMinutes) min",
-                    number: $settings.idleMinutes, range: 1...60,
-                    info: ("idle", "Claude Code doesn't report when you interrupt it with Esc, so a working session that goes quiet turns grey. A single very long command can also look idle until it finishes.")
+                    title: "Mark as idle after",
+                    subtitle: "A working session with no activity for this long turns grey.",
+                    value: "\(settings.idleMinutes) min",
+                    number: $settings.idleMinutes, range: 1...60
                 )
                 RowDivider()
                 SettingsRow {
-                    Button("Clear Finished") { store.clearFinished() }
-                    Button("Clear All") { store.clearAll() }
-                    Spacer()
-                    Button("Open Status Folder") { NSWorkspace.shared.open(store.directory) }
+                    Button("Clear Finished Sessions") { store.clearFinished() }
+                    Button("Clear All Sessions") { store.clearAll() }
                 }
             }
 
