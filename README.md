@@ -15,7 +15,8 @@ windows or alt-tabbing through terminals.
   sound and auto-expands for a few seconds. When one **finishes**, it plays a
   softer sound. Sessions with no terminal, such as `claude -p` runs from
   scripts, stay silent. To silence one session, hover its row and click the
-  bell; to silence everything, click the speaker next to "Notchkeeper".
+  bell; to silence everything, click the speaker at the top left of the
+  opened notch.
 - **Do Not Disturb** holds back the sounds and the opening by itself, for a
   while or at set times. See [Do Not Disturb](#do-not-disturb).
 - **Settings window**: open the app from Finder or Spotlight, or choose
@@ -139,8 +140,8 @@ small moon beside it, and the menu bar icon turns into a moon.
 
 - **For a while**: from the menu bar icon's **Do Not Disturb** menu, or
   **Turn On** in Settings: for 1 hour, until 9:00 the next morning, or until
-  you turn it off. The moon next to "Notchkeeper" in the opened notch turns it
-  on until you turn it off, or turns it off.
+  you turn it off. The moon at the top left of the opened notch turns it on
+  until you turn it off, or turns it off.
 - **Quiet hours**: in Settings, add as many ranges as you like, each with its
   own days and times, such as 12:00–13:00 on weekdays. A range that ends at or
   before its start runs into the next day (22:00–08:00).
