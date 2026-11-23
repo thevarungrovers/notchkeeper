@@ -132,6 +132,18 @@ height and opened width. Its opened height follows "Show up to N sessions
 before scrolling". On a screen with a notch, the size follows the hardware
 and can't be changed.
 
+## Presenting and screen sharing
+
+While another app is full screen on the notch's screen, such as a Keynote
+presentation, a video or a full screen window, the notch steps aside and
+comes back when you leave full screen. It doesn't open by itself meanwhile;
+sounds follow your sound and Do Not Disturb settings as usual. Notchkeeper
+checks once a second, by reading window sizes, which needs no permission.
+
+The notch is also left out of screen sharing, recordings and screenshots
+wherever macOS honors an app's request to be, so session names don't show
+in a meeting.
+
 ## Do Not Disturb
 
 While Do Not Disturb is on, Notchkeeper plays no sounds and doesn't open by
