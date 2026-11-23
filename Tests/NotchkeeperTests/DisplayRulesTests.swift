@@ -86,10 +86,26 @@ enum Layout {
         #expect(R.showsDisplayChoice([Layout.laptop, Layout.monitorSecondary]))
     }
 
-    @Test func builtInNotchIsUnavailableWithTheLidClosed() {
-        #expect(R.builtInNotchUnavailableReason([Layout.laptop, Layout.monitorSecondary]) == nil)
-        #expect(R.builtInNotchUnavailableReason([Layout.monitor, Layout.secondMonitor]) == "Laptop lid is closed")
-        #expect(R.builtInNotchUnavailableReason([Layout.plainLaptop, Layout.monitorSecondary]) == "This Mac's display has no notch")
+    @Test func primaryIsHiddenWhenItIsTheNotchScreen() {
+        #expect(R.displayChoices([Layout.laptop, Layout.monitorSecondary]) == [.builtInNotch, .followMouse])
+        #expect(R.displayChoices([Layout.monitor, Layout.laptopSecondary]) == DisplayChoice.allCases)
+    }
+
+    @Test func builtInNotchIsHiddenWithoutANotchedScreen() {
+        #expect(R.displayChoices([Layout.monitor, Layout.secondMonitor]) == [.primary, .followMouse])
+        #expect(R.displayChoices([Layout.plainLaptop, Layout.monitorSecondary]) == [.primary, .followMouse])
+    }
+
+    @Test func aHiddenChoiceShowsAsTheOptionPickingTheSameScreen() {
+        let notchPrimary = [Layout.laptop, Layout.monitorSecondary]
+        let lidClosed = [Layout.monitor, Layout.secondMonitor]
+        #expect(R.shownChoice(.primary, screens: notchPrimary) == .builtInNotch)
+        #expect(R.shownChoice(.builtInNotch, screens: lidClosed) == .primary)
+        #expect(R.shownChoice(.followMouse, screens: lidClosed) == .followMouse)
+        #expect(R.shownChoice(.primary, screens: lidClosed) == .primary)
+        // Each pairing really is the same screen.
+        #expect(R.target(choice: .primary, screens: notchPrimary) == R.target(choice: .builtInNotch, screens: notchPrimary))
+        #expect(R.target(choice: .builtInNotch, screens: lidClosed) == R.target(choice: .primary, screens: lidClosed))
     }
 
     @Test func pillSettingsFollowWhereThePillCanAppear() {

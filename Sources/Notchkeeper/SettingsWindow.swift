@@ -155,8 +155,7 @@ struct SettingsView: View {
         .frame(width: 520, height: 680)
         .onChange(of: settings.needsYouSound) { _, new in settings.preview(new) }
         .onChange(of: settings.errorSound) { _, new in settings.preview(new) }
-        .onChange(of: settings.doneSound) { _, new in settings.preview(new) }
-    }
+        .onChange(of: settings.doneSound) { _, new in settings.preview(new) }    }
 
     private var header: some View {
         HStack(spacing: 14) {
@@ -218,48 +217,62 @@ struct SettingsView: View {
 
     /// Shown only while more than one screen is connected.
     private var showOnSection: some View {
-        let unavailable = DisplayRules.builtInNotchUnavailableReason(displays.screens)
-        return Section {
-            displayOption(.builtInNotch, "Built-in notch",
-                          detail: unavailable.map { reason in
-                              settings.displayChoice == .builtInNotch
-                                  ? "\(reason). Using the primary display for now."
-                                  : reason
-                          } ?? "The notch on your Mac's screen",
-                          enabled: unavailable == nil)
-            displayOption(.primary, "Primary display",
-                          detail: "The screen with the menu bar, set in System Settings → Displays",
-                          enabled: true)
-            displayOption(.followMouse, "Follow the mouse",
-                          detail: "Moves to whichever screen the pointer is on",
-                          enabled: true)
-        } header: {
-            Text("Show on")
+        let choices = DisplayRules.displayChoices(displays.screens)
+        let shown = DisplayRules.shownChoice(settings.displayChoice, screens: displays.screens)
+        return Section("Show on") {
+            HStack(spacing: 10) {
+                if choices.contains(.builtInNotch) {
+                    displayOption(.builtInNotch, "Built-in notch", detail: "Your Mac's notch",
+                                  symbol: "laptopcomputer", selected: shown == .builtInNotch)
+                }
+                if choices.contains(.primary) {
+                    displayOption(.primary, "Primary display", detail: "The menu bar's screen",
+                                  symbol: "menubar.rectangle", selected: shown == .primary)
+                }
+                displayOption(.followMouse, "Follow the mouse", detail: "The pointer's screen",
+                              symbol: "cursorarrow.motionlines", selected: shown == .followMouse)
+            }
+            .padding(.vertical, 2)
         }
     }
 
-    private func displayOption(_ choice: DisplayChoice, _ title: String, detail: String, enabled: Bool) -> some View {
-        let selected = settings.displayChoice == choice
+    /// One of the "Show on" boxes; clicking it selects it.
+    private func displayOption(_ choice: DisplayChoice, _ title: String, detail: String,
+                               symbol: String, selected: Bool) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
         return Button {
             settings.displayChoice = choice
         } label: {
-            HStack(spacing: 10) {
-                Image(systemName: selected ? "largecircle.fill.circle" : "circle")
-                    .font(.system(size: 14))
+            VStack(spacing: 6) {
+                Image(systemName: symbol)
+                    .font(.system(size: 22, weight: .light))
                     .foregroundStyle(selected ? Color.accentColor : Color.secondary)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title)
-                    Text(detail)
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
+                    .frame(height: 28)
+                Text(title)
+                    .font(.system(size: 12, weight: .medium))
+                Text(detail)
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
             }
-            .contentShape(Rectangle())
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 12)
+            .padding(.horizontal, 6)
+            .background(shape.fill(selected ? Color.accentColor.opacity(0.12) : Color.primary.opacity(0.04)))
+            .overlay(shape.strokeBorder(selected ? Color.accentColor : Color.primary.opacity(0.12),
+                                        lineWidth: selected ? 2 : 1))
+            .overlay(alignment: .topTrailing) {
+                if selected {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 13))
+                        .foregroundStyle(Color.accentColor)
+                        .padding(6)
+                }
+            }
+            .contentShape(shape)
         }
         .buttonStyle(.plain)
-        .disabled(!enabled)
-        .opacity(enabled ? 1 : 0.5)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     /// Shown only when the notch could end up on a screen without one.

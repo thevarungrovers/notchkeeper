@@ -86,16 +86,37 @@ enum DisplayRules {
         screens.count > 1
     }
 
+    /// The "Show on" options worth offering. "Built-in notch" needs a
+    /// connected screen with a notch. "Primary display" is left out when the
+    /// primary display is the one with the notch, since it would mean the
+    /// same screen as "Built-in notch".
+    static func displayChoices(_ screens: [ScreenInfo]) -> [DisplayChoice] {
+        let primary = screens.first(where: \.isPrimary) ?? screens.first
+        return DisplayChoice.allCases.filter { choice in
+            switch choice {
+            case .builtInNotch: return builtInNotchAvailable(screens)
+            case .primary: return primary?.hasNotch != true
+            case .followMouse: return true
+            }
+        }
+    }
+
+    /// The box shown as selected. A saved choice that's hidden right now
+    /// shows as the option that picks the same screen, and comes back on its
+    /// own when it's offered again (for example, when the lid opens).
+    static func shownChoice(_ choice: DisplayChoice, screens: [ScreenInfo]) -> DisplayChoice {
+        if displayChoices(screens).contains(choice) { return choice }
+        switch choice {
+        case .builtInNotch: return .primary
+        case .primary: return .builtInNotch
+        case .followMouse: return .followMouse
+        }
+    }
+
     /// "Built-in notch" can only be used while a screen with a notch is
     /// connected; with the lid closed there's none.
     static func builtInNotchAvailable(_ screens: [ScreenInfo]) -> Bool {
         screens.contains(where: \.hasNotch)
-    }
-
-    /// Why "Built-in notch" can't be used right now, or nil when it can.
-    static func builtInNotchUnavailableReason(_ screens: [ScreenInfo]) -> String? {
-        if builtInNotchAvailable(screens) { return nil }
-        return screens.contains(where: \.isBuiltIn) ? "This Mac's display has no notch" : "Laptop lid is closed"
     }
 
     /// The pill's size settings are shown when, with the current choice, the

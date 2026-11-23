@@ -112,9 +112,15 @@ With a second monitor connected, Settings shows **Show on**:
 
 | Option | Where it appears |
 |---|---|
-| Built-in notch (default) | The Mac's notch. With the lid closed it's unavailable, and the primary display is used. |
-| Primary display | The screen with the menu bar, set in System Settings → Displays |
+| Built-in notch (default) | The Mac's notch. Offered only while a screen with a notch is connected. |
+| Primary display | The screen with the menu bar, set in System Settings → Displays. Offered only when that screen has no notch. |
 | Follow the mouse | Whichever screen the pointer is on; it moves once the pointer rests there, and only while closed |
+
+When the primary display is the one with the notch, Primary display would
+mean the same screen as Built-in notch, so only Built-in notch and Follow the
+mouse are offered. With the lid closed, or on a Mac without a notch, Built-in
+notch isn't offered and the primary display is used; the saved choice comes
+back on its own when the notch does.
 
 On a screen without a notch, Notchkeeper draws a black tab at the top edge,
 the height of the menu bar, in place of the notch. Whenever that tab can
