@@ -33,6 +33,7 @@ struct SettingsView: View {
     @ObservedObject var connector: ClaudeCodeConnector
     @ObservedObject var updater: UpdateChecker
     @ObservedObject var displays = Displays.shared
+    @ObservedObject var dnd = DoNotDisturb.shared
 
     var body: some View {
         Form {
@@ -98,6 +99,8 @@ struct SettingsView: View {
             if DisplayRules.showsPillSettings(choice: settings.displayChoice, screens: displays.screens) {
                 pillSection
             }
+
+            dndSection
 
             Section {
                 Toggle("Play sounds", isOn: $settings.soundsEnabled)
@@ -210,6 +213,56 @@ struct SettingsView: View {
                 .shadow(color: state == .needsYou ? state.color.opacity(0.8) : .clear, radius: 4)
             Text(title).frame(width: 74, alignment: .leading)
             Text(detail).foregroundStyle(.secondary)
+        }
+    }
+
+    // MARK: Do Not Disturb
+
+    private var dndSection: some View {
+        Section {
+            HStack(spacing: 10) {
+                Image(systemName: dnd.isOn ? "moon.fill" : "moon")
+                    .font(.system(size: 15))
+                    .foregroundStyle(dnd.isOn ? Color.indigo : Color.secondary)
+                    .frame(width: 20)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(dnd.isOn ? "On" : "Off")
+                    if dnd.isOn {
+                        Text(dnd.untilText)
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                Spacer()
+                if dnd.isOn {
+                    Button("Turn Off") { dnd.turnOff() }
+                } else {
+                    Menu("Turn On") {
+                        Button("For 1 Hour") { dnd.turnOn(until: Date().addingTimeInterval(60 * 60)) }
+                        Button("Until \(DoNotDisturb.describe(DNDRules.nextMorning(after: Date())))") {
+                            dnd.turnOn(until: DNDRules.nextMorning(after: Date()))
+                        }
+                        Button("Until I Turn It Off") { dnd.turnOn(until: DNDRules.indefinitely) }
+                    }
+                    .fixedSize()
+                }
+            }
+
+            ForEach($dnd.schedule) { range in
+                QuietHoursRow(range: range) {
+                    dnd.schedule.removeAll { $0.id == range.wrappedValue.id }
+                }
+            }
+
+            HStack {
+                Spacer()
+                Button("Add Quiet Hours") { dnd.schedule.append(.evenings()) }
+            }
+        } header: {
+            Text("Do Not Disturb")
+        } footer: {
+            Text("While it's on, Notchkeeper plays no sounds and doesn't open by itself; the dot still shows each session's state. Quiet hours turn it on at set times. Turning it off during quiet hours skips the rest of them.")
+                .foregroundStyle(.secondary)
         }
     }
 
@@ -460,6 +513,82 @@ private struct NotchBadge: View {
             }
         }
         .frame(width: 44, height: 44)
+    }
+}
+
+/// One quiet-hours range: the days it starts on, and its times.
+private struct QuietHoursRow: View {
+    @Binding var range: QuietHours
+    let onRemove: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 4) {
+                ForEach(Self.orderedWeekdays, id: \.self) { day in
+                    dayButton(day)
+                }
+                Spacer()
+                Button(action: onRemove) {
+                    Image(systemName: "minus.circle.fill")
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .help("Remove these quiet hours")
+            }
+            HStack(spacing: 6) {
+                Text("From")
+                DatePicker("From", selection: time(\.start), displayedComponents: .hourAndMinute)
+                    .labelsHidden()
+                Text("to")
+                DatePicker("To", selection: time(\.end), displayedComponents: .hourAndMinute)
+                    .labelsHidden()
+                if range.crossesMidnight {
+                    Text("next day")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+            }
+        }
+        .padding(.vertical, 2)
+    }
+
+    private func dayButton(_ day: Int) -> some View {
+        let on = range.days.contains(day)
+        let letter = Calendar.current.veryShortWeekdaySymbols[day - 1]
+        return Button {
+            if on { range.days.remove(day) } else { range.days.insert(day) }
+        } label: {
+            Text(letter)
+                .font(.system(size: 11, weight: .semibold))
+                .frame(width: 22, height: 22)
+                .foregroundStyle(on ? Color.white : Color.primary)
+                .background(Circle().fill(on ? Color.accentColor : Color.primary.opacity(0.08)))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .help(Calendar.current.weekdaySymbols[day - 1])
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    /// Weekdays starting from this Mac's first day of the week.
+    private static var orderedWeekdays: [Int] {
+        let first = Calendar.current.firstWeekday
+        return (0..<7).map { (first - 1 + $0) % 7 + 1 }
+    }
+
+    /// Minutes after midnight, shown in a time picker.
+    private func time(_ key: WritableKeyPath<QuietHours, Int>) -> Binding<Date> {
+        Binding(
+            get: {
+                Calendar.current.date(byAdding: .minute, value: range[keyPath: key],
+                                      to: Calendar.current.startOfDay(for: Date())) ?? Date()
+            },
+            set: { date in
+                let parts = Calendar.current.dateComponents([.hour, .minute], from: date)
+                range[keyPath: key] = (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
+            }
+        )
     }
 }
 

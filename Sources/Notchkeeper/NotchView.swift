@@ -52,6 +52,7 @@ struct NotchView: View {
     @ObservedObject var store: StatusStore
     @ObservedObject var ui: NotchUIState
     @ObservedObject private var settings = AppSettings.shared
+    @ObservedObject private var dnd = DoNotDisturb.shared
 
     var body: some View {
         NotchMorph(progress: ui.expanded ? 1 : 0, parent: self)
@@ -59,10 +60,19 @@ struct NotchView: View {
     }
 
     /// The ear's dot, which sits in front of the physical notch when collapsed.
+    /// A small moon beside it says Do Not Disturb is on, so a notch that stays
+    /// quiet doesn't look broken.
     @ViewBuilder fileprivate var earDot: some View {
         if let top = store.sessions.first {
-            StatusDot(state: top.state, pulsing: earPulses(top: top.state))
-                .frame(width: NotchStyle.earWidth)
+            HStack(spacing: 3) {
+                if dnd.isOn {
+                    Image(systemName: "moon.fill")
+                        .font(.system(size: 7, weight: .semibold))
+                        .foregroundColor(.white.opacity(0.6))
+                }
+                StatusDot(state: top.state, pulsing: earPulses(top: top.state))
+            }
+            .frame(width: NotchStyle.earWidth)
         }
     }
 
@@ -84,6 +94,20 @@ struct NotchView: View {
             }
             .buttonStyle(.plain)
             .help(settings.soundsEnabled ? "Mute all sounds" : "Turn sounds back on")
+            // Do Not Disturb: on until turned off, or off for the rest of the
+            // current quiet hours. Timed options are in the menu bar and Settings.
+            Button {
+                dnd.toggle()
+            } label: {
+                Image(systemName: dnd.isOn ? "moon.fill" : "moon")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundColor(.white.opacity(dnd.isOn ? 0.85 : 0.55))
+                    .frame(width: 18, height: 18)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(dnd.isOn ? "Do Not Disturb is on. \(dnd.untilText). Click to turn it off."
+                           : "Turn on Do Not Disturb")
             Spacer()
             Text(summary)
                 .font(.system(size: 11))
