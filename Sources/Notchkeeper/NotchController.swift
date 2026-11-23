@@ -41,6 +41,9 @@ final class NotchController {
     private var pendingScreen: (id: UInt32, since: Date)?
     /// How long the pointer must rest on another screen before the notch follows.
     private static let followDelay: TimeInterval = 0.3
+    /// Stepped aside because another app is full screen on the notch's screen.
+    private var hiddenForFullScreen = false
+    private var fullScreenTimer: Timer?
 
     init(store: StatusStore) {
         self.store = store
@@ -76,12 +79,44 @@ final class NotchController {
         .store(in: &cancellables)
 
         store.onAttention = { [weak self] in
-            guard let self, self.settings.autoExpand else { return }
+            guard let self, self.settings.autoExpand, !self.hiddenForFullScreen else { return }
             self.expand(holdFor: TimeInterval(self.settings.autoExpandSeconds))
         }
 
         mouseTimer = Timer.scheduledTimer(withTimeInterval: 0.08, repeats: true) { [weak self] _ in
             self?.tick()
+        }
+        fullScreenTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+            self?.checkFullScreen()
+        }
+    }
+
+    /// Steps aside while another app is full screen on the notch's screen
+    /// (a presentation, a video, a full screen window), and comes back after.
+    private func checkFullScreen() {
+        guard let id = currentScreenID,
+              let info = displays.screens.first(where: { $0.id == id }),
+              let primary = NSScreen.screens.first
+        else { return }
+        let hide = FullScreenDetector.isFullScreen(
+            screen: FullScreenDetector.windowListRect(for: info.frame, primaryHeight: primary.frame.height),
+            menuStrip: max(info.menuBarHeight, info.notch?.height ?? 0, 24),
+            windows: FullScreenDetector.currentWindows(),
+            ownPID: ProcessInfo.processInfo.processIdentifier
+        )
+        guard hide != hiddenForFullScreen else { return }
+        hiddenForFullScreen = hide
+        if hide {
+            ui.expanded = false
+            collapsing = false
+            collapseAt = nil
+            holdUntil = .distantPast
+            layout()
+        }
+        panel.ignoresMouseEvents = hide
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.2
+            panel.animator().alphaValue = hide ? 0 : 1
         }
     }
 
@@ -100,6 +135,9 @@ final class NotchController {
         panel.isMovable = false
         panel.hidesOnDeactivate = false
         panel.becomesKeyOnlyIfNeeded = true
+        // Left out of screen sharing, recordings and screenshots where macOS
+        // honors it, so session names don't end up in a meeting.
+        panel.sharingType = .none
         panel.contentView = FirstMouseHostingView(rootView: NotchView(store: store, ui: ui))
         panel.orderFrontRegardless()
         self.panel = panel
@@ -144,6 +182,7 @@ final class NotchController {
             if Date().timeIntervalSince(pending.since) >= Self.followDelay {
                 measure()
                 layout()
+                checkFullScreen()
             }
         } else {
             pendingScreen = (under.id, Date())
@@ -197,6 +236,7 @@ final class NotchController {
     }
 
     private func tick() {
+        if hiddenForFullScreen { return }
         var hover = panel.frame
         hover.size.height += 2 // the pointer stops just short of the screen's top edge
         if !ui.expanded && !store.sessions.isEmpty {
