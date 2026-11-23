@@ -3,6 +3,19 @@
 Notchkeeper uses [semantic versioning](https://semver.org): the middle number
 goes up for new features, the last number for fixes.
 
+## 0.12.0
+
+- Choose where the notch appears when more than one screen is connected.
+  Settings shows **Show on** as boxes side by side: Built-in notch (the
+  Mac's notch), Primary display (the screen with the menu bar) and Follow
+  the mouse (the screen the pointer rests on). Only the options that make
+  sense are offered: Built-in notch needs a screen with a notch, and
+  Primary display is left out when it's the notched screen. A choice that's
+  hidden, such as Built-in notch with the lid closed, comes back on its own.
+- On a screen without a notch, Notchkeeper draws a black pill at the top
+  edge. Settings shows **Pill** to change its closed width, closed height
+  (matches the menu bar by default) and opened width, with a live preview.
+
 ## 0.11.0
 
 - A speaker button next to "Notchkeeper" in the opened notch mutes all
