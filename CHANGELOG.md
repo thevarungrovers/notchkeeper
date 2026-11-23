@@ -3,6 +3,19 @@
 Notchkeeper uses [semantic versioning](https://semver.org): the middle number
 goes up for new features, the last number for fixes.
 
+## 0.15.0
+
+- **Redesigned Settings**: five tabs along the top (General, Notch, Alerts,
+  Sessions, Agents), each fitting without scrolling; the window takes each
+  tab's height.
+  - Shorter text throughout; the Do Not Disturb explanation sits behind an
+    info button.
+  - Settings opens on Agents, with one Connect button, until Claude Code is
+    connected.
+  - Each sound has a play button.
+  - Removed Open Status Folder and Check Again (the Agents tab re-checks the
+    connection each time it opens).
+
 ## 0.14.0
 
 - The notch is left out of screen sharing, recordings and screenshots, so
