@@ -3,6 +3,21 @@
 Notchkeeper uses [semantic versioning](https://semver.org): the middle number
 goes up for new features, the last number for fixes.
 
+## 0.13.0
+
+- **Do Not Disturb**: no sounds and no opening by itself, failures
+  included; the dot still shows each session's state, with a small moon
+  beside it, and the menu bar icon turns into a moon.
+  - Turn it on for 1 hour, until 9:00 the next morning, or until you turn
+    it off, from the menu bar icon's Do Not Disturb menu or from Settings.
+    The moon in the opened notch turns it on or off.
+  - Quiet hours in Settings turn it on at set times: as many ranges as you
+    like, each with its own days and times, including overnight ones.
+  - Turning it off ends the timer and skips the rest of the current quiet
+    hours.
+- The opened notch no longer shows the "Notchkeeper" title, so the speaker
+  and moon buttons stay clear of the camera housing.
+
 ## 0.12.0
 
 - Choose where the notch appears when more than one screen is connected.
