@@ -31,12 +31,23 @@ final class SettingsWindowController {
 
     private static func add<Content: View>(_ title: String, symbol: String, to tabs: SettingsTabController,
                                            _ content: Content) {
+        let index = tabs.tabViewItems.count
+        // The window follows each tab's height, so tabs never scroll. The
+        // content measures itself: the hosting controller's preferred size
+        // only caught up with a shrinking tab after the next click.
         let host = NSHostingController(rootView: content
             .padding(20)
             .frame(width: SettingsLayout.width, alignment: .top)
-            .fixedSize(horizontal: false, vertical: true))
-        // The window follows each tab's height, so tabs never scroll.
-        host.sizingOptions = .preferredContentSize
+            .fixedSize(horizontal: false, vertical: true)
+            .background(GeometryReader { geometry in
+                Color.clear
+                    .onAppear { [weak tabs] in tabs?.contentSizeChanged(geometry.size, at: index) }
+                    .onChange(of: geometry.size) { [weak tabs] _, size in
+                        tabs?.contentSizeChanged(size, at: index)
+                    }
+            })
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top))
+        host.sizingOptions = []
         host.title = title
         let item = NSTabViewItem(viewController: host)
         item.label = title
@@ -62,6 +73,8 @@ final class SettingsWindowController {
 final class SettingsTabController: NSTabViewController {
     static let agentsIndex = 4
     var onSelect: ((Int) -> Void)?
+    /// Each tab's content size, as it last measured itself.
+    private var contentSizes: [Int: CGSize] = [:]
 
     override func tabView(_ tabView: NSTabView, didSelect tabViewItem: NSTabViewItem?) {
         super.tabView(tabView, didSelect: tabViewItem)
@@ -69,19 +82,15 @@ final class SettingsTabController: NSTabViewController {
         onSelect?(selectedTabViewItemIndex)
     }
 
-    override func preferredContentSizeDidChange(for viewController: NSViewController) {
-        super.preferredContentSizeDidChange(for: viewController)
-        if viewController === selectedViewController { fitWindow(animated: true) }
-    }
-
-    private var selectedViewController: NSViewController? {
-        tabViewItems.indices.contains(selectedTabViewItemIndex)
-            ? tabViewItems[selectedTabViewItemIndex].viewController : nil
+    func contentSizeChanged(_ size: CGSize, at index: Int) {
+        guard contentSizes[index] != size else { return }
+        contentSizes[index] = size
+        if index == selectedTabViewItemIndex { fitWindow(animated: true) }
     }
 
     /// Resizes the window to the selected tab, keeping its top edge in place.
     func fitWindow(animated: Bool) {
-        guard let window = view.window, let size = selectedViewController?.preferredContentSize,
+        guard let window = view.window, let size = contentSizes[selectedTabViewItemIndex],
               size.width > 0, size.height > 0
         else { return }
         var frame = window.frameRect(forContentRect: NSRect(origin: .zero, size: size))
@@ -169,15 +178,19 @@ struct SwitchRow: View {
 /// A title, the current value and a stepper on the right.
 struct StepperRow: View {
     let title: String
+    var subtitle: String?
     let value: String
     @Binding var number: Int
     let range: ClosedRange<Int>
-    var info: (id: String, text: String)?
 
     var body: some View {
         SettingsRow {
-            Text(title)
-            if let info { InfoButton(id: info.id, text: info.text) }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                if let subtitle {
+                    Text(subtitle).font(.system(size: 11)).foregroundStyle(.secondary)
+                }
+            }
             Spacer()
             Text(value).monospacedDigit()
             Stepper(title, value: $number, in: range).labelsHidden()
