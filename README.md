@@ -132,15 +132,20 @@ change like Claude Code's:
 | Agent | Hooks file | Hook event → state |
 |---|---|---|
 | Codex | `~/.codex/hooks.json` | `UserPromptSubmit` → `working` (new turn), `PostToolUse` → `working`, `PermissionRequest` → `needs_you`, `Stop` → `done`, `SessionEnd` → removed |
-| Cursor | `~/.cursor/hooks.json` | `beforeSubmitPrompt` → `working` (new turn), `postToolUse` → `working`, `stop` → `done`, or `error` when its status says so, `sessionEnd` → removed |
+| Cursor | `~/.cursor/hooks.json` | `beforeSubmitPrompt` → `working` (new turn), `preToolUse` → `needs_you` once it has waited 2 seconds, `postToolUse` and `postToolUseFailure` → `working`, `stop` → `done`, or `error` when its status says so, `sessionEnd` → removed |
 
 - **Codex** runs a new or changed hook only once you trust it: after
   connecting or updating, type `/hooks` in Codex and trust Notchkeeper's.
   Notchkeeper doesn't touch Codex's `notify` setting.
-- **Cursor** has no hook for "waiting for your approval", so its sessions
-  never turn amber. Before a prompt is sent, Cursor waits for a reply; the
-  script answers `{"continue":true}` and never holds anything up. A chat in
-  the editor has no terminal, so clicking its row brings Cursor forward.
+- **Cursor** has no hook for "waiting for your approval", only one for "about
+  to use a tool". So a tool that hasn't started 2 seconds after that turns
+  the session amber: the status file says `"pending": true`, and the app
+  shows it as working until then. An approved or allow-listed tool starts
+  well within that. Cursor waits for a reply to both hooks; the script
+  answers `{"continue":true}` and `{}`, which leave every decision to Cursor
+  and to you. With `cursor-agent -p`, Cursor sends no prompt or stop hooks,
+  so such runs show as working until they end. A chat in the editor has no
+  terminal, so clicking its row brings Cursor forward.
 - The checks that remove a session whose process has quit apply only to
   Claude Code; Codex and Cursor sessions go when they end, or after 12 hours.
 

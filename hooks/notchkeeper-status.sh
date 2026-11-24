@@ -5,22 +5,29 @@
 #   state: working, needs_you, error, done, clear, plus
 #          prompt  a prompt was sent: working, and the turn's clock restarts
 #          stop    Cursor's stop: error if its status says so, else done
+#          ask     Cursor is about to use a tool, and may be asking you
+#                  first: needs_you, marked "pending" so the app only shows
+#                  it if nothing else happens within a couple of seconds
 #   agent: claude-code (default), codex or cursor
 #
 # Reads the agent's hook payload from stdin and writes one JSON status file
 # per session to ~/.notchkeeper/status/. "clear" deletes the session's file.
-# Always exits 0 and prints nothing, except the one reply Cursor requires
-# before a prompt is sent, so it never blocks the agent or answers a
-# permission prompt.
+# Always exits 0 and prints nothing, except the replies Cursor requires,
+# which decide nothing: it never blocks the agent or answers a permission
+# prompt.
 set -u
 
 STATE="${1:-}"
 AGENT="$(printf '%s' "${2:-claude-code}" | tr -cd 'a-z0-9-')"
 DIR="$HOME/.notchkeeper/status"
 
-# Cursor waits for this before sending the prompt; answer before anything can fail.
-if [ "$STATE" = "prompt" ] && [ "$AGENT" = "cursor" ]; then
-    printf '{"continue":true}\n'
+# Cursor waits for a reply to these; answer before anything can fail. An
+# empty reply to a tool leaves the decision to Cursor and to you.
+if [ "$AGENT" = "cursor" ]; then
+    case "$STATE" in
+        prompt) printf '{"continue":true}\n' ;;
+        ask) printf '{}\n' ;;
+    esac
 fi
 
 INPUT="$(cat 2>/dev/null || true)"
@@ -31,9 +38,10 @@ command -v jq >/dev/null 2>&1 || exit 0
 SESSION_ID="" CWD="" EVENT="" TRANSCRIPT="" STOP_STATUS=""
 eval "$(printf '%s' "$INPUT" | jq -r '@sh "SESSION_ID=\(.session_id // .conversation_id // "") CWD=\(.cwd // .workspace_roots[0]? // "") EVENT=\(.hook_event_name // "") TRANSCRIPT=\(.transcript_path // "") STOP_STATUS=\(.status // "")"' 2>/dev/null)"
 
-NEW_TURN=""
+NEW_TURN="" PENDING=false
 case "$STATE" in
     prompt) STATE="working"; NEW_TURN=1 ;;
+    ask) STATE="needs_you"; PENDING=true ;;
     stop) if [ "$STOP_STATUS" = "error" ]; then STATE="error"; else STATE="done"; fi ;;
 esac
 
@@ -69,6 +77,11 @@ MESSAGE="$(printf '%s' "$INPUT" | jq -r '
         then "Allow Bash: " + (.tool_input.command | gsub("\\s+"; " "))
         elif (.tool_input.description // "") != "" then .tool_input.description
         else "Allow " + (.tool_name // "a tool") end
+    elif .hook_event_name == "preToolUse" then
+        (.tool_name // "a tool" | sub("^MCP:"; "MCP tool ")) as $tool
+        | if (.tool_input.command // "") != ""
+          then "Allow " + $tool + ": " + (.tool_input.command | gsub("\\s+"; " "))
+          else "Allow " + $tool end
     elif .hook_event_name == "StopFailure" then
         (.last_assistant_message // "") as $m
         | if $m != "" then $m else "API error: " + (.error // "unknown") end
@@ -152,10 +165,12 @@ if jq -n \
     --arg cmux_workspace "$CMUX_WORKSPACE" \
     --arg cmux_surface "$CMUX_SURFACE" \
     --arg agent "$AGENT" \
+    --argjson pending "$PENDING" \
     '{state: $state, cwd: $cwd, project: $project, title: $title, message: $message,
       ts: $ts, started: $started, terminal_app: $terminal_app,
       tty: (if $tty == "" and $agent != "claude-code" then null else $tty end),
-      cmux_workspace: $cmux_workspace, cmux_surface: $cmux_surface, agent: $agent}' \
+      cmux_workspace: $cmux_workspace, cmux_surface: $cmux_surface, agent: $agent,
+      pending: $pending}' \
     > "$TMP" 2>/dev/null; then
     mv -f "$TMP" "$FILE" 2>/dev/null
 else

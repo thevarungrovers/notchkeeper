@@ -6,7 +6,17 @@
         "command": "$HOME/.notchkeeper/hooks/notchkeeper-status.sh prompt cursor"
       }
     ],
+    "preToolUse": [
+      {
+        "command": "$HOME/.notchkeeper/hooks/notchkeeper-status.sh ask cursor"
+      }
+    ],
     "postToolUse": [
+      {
+        "command": "$HOME/.notchkeeper/hooks/notchkeeper-status.sh working cursor"
+      }
+    ],
+    "postToolUseFailure": [
       {
         "command": "$HOME/.notchkeeper/hooks/notchkeeper-status.sh working cursor"
       }

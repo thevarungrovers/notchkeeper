@@ -59,6 +59,19 @@ import Testing
         #expect(status()["agent"] as? String == "cursor")
     }
 
+    @Test func cursorsToolUseIsAPendingWaitWithANeutralReply() {
+        let result = hook("ask", agent: "cursor", [
+            "conversation_id": "s1", "hook_event_name": "preToolUse",
+            "tool_name": "Shell", "tool_input": ["command": "make   test"],
+        ])
+        #expect(result.output.trimmingCharacters(in: .whitespacesAndNewlines) == "{}")
+        #expect(status()["state"] as? String == "needs_you")
+        #expect(status()["pending"] as? Bool == true)
+        #expect(status()["message"] as? String == "Allow Shell: make test")
+        hook("working", agent: "cursor", ["conversation_id": "s1", "hook_event_name": "postToolUse"])
+        #expect(status()["pending"] as? Bool == false)
+    }
+
     @Test func cursorsStopStatusPicksDoneOrError() {
         hook("stop", agent: "cursor", ["conversation_id": "s1", "hook_event_name": "stop", "status": "error"])
         #expect(status()["state"] as? String == "error")

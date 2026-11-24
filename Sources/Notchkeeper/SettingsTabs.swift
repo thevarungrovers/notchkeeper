@@ -495,7 +495,7 @@ private struct AgentCard: View {
     private var note: String? {
         switch integration.agent {
         case "codex": return "Codex runs new hooks only after you trust them with /hooks."
-        case "cursor": return "Cursor doesn't report when it's waiting for your approval."
+        case "cursor": return "Cursor doesn't say when it asks you, so a tool that hasn't started after 2 seconds counts as waiting."
         default: return nil
         }
     }

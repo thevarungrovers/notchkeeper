@@ -299,3 +299,31 @@ import Testing
         #expect(Agent.name("aider") == "aider")
     }
 }
+
+@Suite struct PendingWaitTests {
+    let folder = TempDir()
+
+    func write(age: TimeInterval) throws {
+        let fields: [String: Any] = ["state": "needs_you", "pending": true, "cwd": "/tmp/p",
+                                     "ts": Date().timeIntervalSince1970 - age, "agent": "cursor"]
+        folder.write("s.json", String(data: try JSONSerialization.data(withJSONObject: fields), encoding: .utf8)!)
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -age)],
+                                              ofItemAtPath: folder.path("s.json").path)
+    }
+
+    func state() -> SessionState? {
+        let store = StatusStore(directory: folder.url)
+        store.refresh()
+        return store.sessions.first?.state
+    }
+
+    @Test func aFreshPendingWaitStillShowsWorking() throws {
+        try write(age: 0.5)
+        #expect(state() == .working)
+    }
+
+    @Test func aPendingWaitThatLastsNeedsYou() throws {
+        try write(age: StatusStore.pendingGrace + 1)
+        #expect(state() == .needsYou)
+    }
+}

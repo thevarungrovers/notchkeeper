@@ -87,6 +87,10 @@ final class StatusStore: ObservableObject {
     /// ...and only if its status file is at least this old, so a session that's
     /// just starting is never caught before its process shows up.
     static let minimumQuietTime: TimeInterval = 60
+    /// Cursor tells when it's about to use a tool, not when it asks you
+    /// first. Such a "pending" wait counts only once the tool hasn't started
+    /// for this long; an approved or allowed tool starts well within it.
+    static let pendingGrace: TimeInterval = 2
 
     init(directory: URL = FileManager.default.homeDirectoryForCurrentUser
         .appendingPathComponent(".notchkeeper/status", isDirectory: true)) {
@@ -195,6 +199,7 @@ final class StatusStore: ObservableObject {
         var cmux_workspace: String?
         var cmux_surface: String?
         var agent: String?
+        var pending: Bool?
     }
 
     func refresh() {
@@ -224,6 +229,10 @@ final class StatusStore: ObservableObject {
             let ts = file.ts.map { Date(timeIntervalSince1970: $0) } ?? modified
             if state == .working && now.timeIntervalSince(ts) > idleAfter {
                 state = .idle
+            }
+            // The file's own time is precise; ts is whole seconds.
+            if state == .needsYou, file.pending == true, now.timeIntervalSince(modified) < Self.pendingGrace {
+                state = .working
             }
 
             let cwd = file.cwd ?? ""
