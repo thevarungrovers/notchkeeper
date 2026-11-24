@@ -11,9 +11,6 @@ final class AgentConnector: ObservableObject {
         /// The agent's hooks file, relative to the home folder.
         let configPath: String
         let snippetName: String
-        /// Cursor lists commands straight under each event; Claude Code and
-        /// Codex wrap them in groups with a "hooks" array.
-        let flat: Bool
         /// Writes the script's full path in place of $HOME, for agents that
         /// may not run hook commands through a shell.
         let expandsHome: Bool
@@ -24,20 +21,15 @@ final class AgentConnector: ObservableObject {
 
         static let claudeCode = Integration(
             agent: Agent.claudeCode, configPath: ".claude/settings.json", snippetName: "settings-snippet.json",
-            flat: false, expandsHome: false,
+            expandsHome: false,
             afterConnecting: "Restart any running Claude Code sessions to start seeing them."
         )
         static let codex = Integration(
             agent: "codex", configPath: ".codex/hooks.json", snippetName: "codex-hooks.json",
-            flat: false, expandsHome: true,
+            expandsHome: true,
             afterConnecting: "In Codex, type /hooks and trust Notchkeeper's hooks; Codex runs new hooks only once trusted. Then restart running sessions."
         )
-        static let cursor = Integration(
-            agent: "cursor", configPath: ".cursor/hooks.json", snippetName: "cursor-hooks.json",
-            flat: true, expandsHome: true,
-            afterConnecting: "Cursor picks up the hooks on its own; new chats report from now on."
-        )
-        static let all = [claudeCode, codex, cursor]
+        static let all = [claudeCode, codex]
     }
 
     enum Status: Equatable {
@@ -154,7 +146,6 @@ final class AgentConnector: ObservableObject {
                     hooks[event] = Self.groups(hooks[event]) + groups
                 }
                 settings["hooks"] = hooks
-                if settings["version"] == nil, let version = snippet()?["version"] { settings["version"] = version }
                 try writeSettings(settings)
             }
 
@@ -263,7 +254,6 @@ final class AgentConnector: ObservableObject {
                     (.hooks | length) as $n
                     | .hooks |= map(select(ours | not))
                     | if $n > 0 and (.hooks | length) == 0 then empty else . end
-                elif type == "object" and ours then empty
                 else . end
             )
         else . end
@@ -276,7 +266,6 @@ final class AgentConnector: ObservableObject {
     | .hooks = (reduce ($snippet[0].hooks | to_entries[]) as $e
         ($kept; .[$e.key] = ((.[$e.key] // []) + $e.value))
       | without_empty_events)
-    | if .version == null and $snippet[0].version != null then .version = $snippet[0].version else . end
     """
 
     static let jqDisconnect = jqStrip + """
@@ -304,9 +293,9 @@ final class AgentConnector: ObservableObject {
         (handler["command"] as? String)?.contains(scriptName) == true
     }
 
-    /// Whether an event has a Notchkeeper command, in a group or listed directly.
+    /// Whether an event has a Notchkeeper command in any of its groups.
     private static func containsOurs(_ value: Any?) -> Bool {
-        groups(value).contains { isOurHandler($0) || handlers($0).contains(where: isOurHandler) }
+        groups(value).contains { handlers($0).contains(where: isOurHandler) }
     }
 
     /// Removes Notchkeeper's handlers everywhere, keeping everything else the
@@ -319,7 +308,6 @@ final class AgentConnector: ObservableObject {
                 continue
             }
             let kept: [[String: Any]] = eventGroups.compactMap { group in
-                if isOurHandler(group) { return nil }
                 let all = handlers(group)
                 let remaining = all.filter { !isOurHandler($0) }
                 if remaining.count == all.count { return group }

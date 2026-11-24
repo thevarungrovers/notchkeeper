@@ -15,7 +15,6 @@ enum Agent {
     static let known: [String: Info] = [
         claudeCode: Info(name: "Claude Code", appBundleIDs: ["com.anthropic.claudefordesktop"]),
         "codex": Info(name: "Codex", appBundleIDs: ["com.openai.codex", "com.openai.chat"]),
-        "cursor": Info(name: "Cursor", appBundleIDs: ["com.todesktop.230313mzl4w4u92"]),
     ]
 
     /// The agent's ID as written in a status file, tidied; Claude Code when absent.

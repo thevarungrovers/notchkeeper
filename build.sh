@@ -25,7 +25,7 @@ cp .build/release/Notchkeeper "$APP/Contents/MacOS/Notchkeeper"
 # The app installs these when you click Connect in Settings → Agents.
 mkdir -p "$APP/Contents/Resources"
 cp hooks/notchkeeper-status.sh hooks/settings-snippet.json hooks/codex-hooks.json \
-    hooks/cursor-hooks.json "$APP/Contents/Resources/"
+    "$APP/Contents/Resources/"
 
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
