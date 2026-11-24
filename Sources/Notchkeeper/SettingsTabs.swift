@@ -452,11 +452,12 @@ private struct AgentCard: View {
                 buttons
             }
             .padding(.vertical, 4)
-            if let result = connector.lastResult {
+            // Only failures are worth a line; the status above says the rest.
+            if let result = connector.lastResult, !result.ok {
                 RowDivider()
                 Text(result.text)
                     .font(.system(size: 12))
-                    .foregroundStyle(result.ok ? Color.secondary : NotchStyle.error)
+                    .foregroundStyle(NotchStyle.error)
                     .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)
                     .padding(.horizontal, 12)
