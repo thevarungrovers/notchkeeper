@@ -174,20 +174,16 @@ struct NotchView: View {
                         }
                     }
                     .background(GeometryReader { geometry in
-                        Color.clear.preference(
-                            key: ListOffsetKey.self,
-                            value: -geometry.frame(in: .named(Self.listSpace)).minY
-                        )
+                        let offset = -geometry.frame(in: .named(Self.listSpace)).minY
+                        Color.clear
+                            .onAppear { ui.listOffset = offset }
+                            .onChange(of: offset) { _, new in ui.listOffset = new }
                     })
                 }
                 .coordinateSpace(name: Self.listSpace)
-                .onPreferenceChange(ListOffsetKey.self) { ui.listOffset = $0 }
                 .frame(height: CGFloat(min(store.sessions.count, maxRows)) * NotchStyle.rowHeight)
                 if store.sessions.count > maxRows {
-                    let hidden = NotchStyle.hiddenRowsBelow(
-                        total: store.sessions.count, visibleRows: maxRows, offset: ui.listOffset
-                    )
-                    MoreHint(hidden: Array(store.sessions[hidden]))
+                    MoreHint(store: store, ui: ui, maxRows: maxRows)
                 }
             }
         }
@@ -261,25 +257,29 @@ struct NotchMorph: View, Animatable {
     private func clamp(_ x: CGFloat) -> CGFloat { min(max(x, 0), 1) }
 }
 
-/// How far the session list is scrolled.
-private struct ListOffsetKey: PreferenceKey {
-    static var defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
-}
-
 /// "+N more" under a list that scrolls, counting the rows still below.
 /// It turns amber when one of them is waiting for you, and fades out once
-/// the last row is in view.
+/// the last row is in view. It observes the scroll offset itself: the
+/// notch's morph view doesn't redraw when only the offset changes.
 private struct MoreHint: View {
-    let hidden: [Session]
+    @ObservedObject var store: StatusStore
+    @ObservedObject var ui: NotchUIState
+    let maxRows: Int
+
+    private var hidden: [Session] {
+        Array(store.sessions[NotchStyle.hiddenRowsBelow(
+            total: store.sessions.count, visibleRows: maxRows, offset: ui.listOffset
+        )])
+    }
 
     var body: some View {
+        let hidden = hidden
         let waiting = hidden.filter { $0.state == .needsYou }.count
         let color = waiting > 0 ? NotchStyle.needsYou : Color.white.opacity(0.45)
         HStack(spacing: 8) {
             LinearGradient(colors: [color.opacity(0), color.opacity(0.4)], startPoint: .leading, endPoint: .trailing)
                 .frame(height: 1)
-            Text(text(waiting: waiting))
+            Text(text(hidden: hidden.count, waiting: waiting))
                 .font(.system(size: 10, weight: .semibold))
                 .foregroundColor(color)
                 .fixedSize()
@@ -291,13 +291,13 @@ private struct MoreHint: View {
         .opacity(hidden.isEmpty ? 0 : 1)
         .animation(.easeOut(duration: 0.15), value: hidden.count)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(hidden.isEmpty ? "" : text(waiting: waiting))
+        .accessibilityLabel(hidden.isEmpty ? "" : text(hidden: hidden.count, waiting: waiting))
     }
 
-    private func text(waiting: Int) -> String {
-        if waiting == 0 { return "+\(hidden.count) more" }
-        if waiting == hidden.count { return "+\(waiting) needs you" }
-        return "+\(hidden.count) more · \(waiting) needs you"
+    private func text(hidden: Int, waiting: Int) -> String {
+        if waiting == 0 { return "+\(hidden) more" }
+        if waiting == hidden { return "+\(waiting) needs you" }
+        return "+\(hidden) more · \(waiting) needs you"
     }
 }
 
