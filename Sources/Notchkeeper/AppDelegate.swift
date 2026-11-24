@@ -6,6 +6,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let updater = UpdateChecker()
     private var notchController: NotchController?
     private var settingsWindow: SettingsWindowController?
+    private var pillPreview: PillPreviewOverlay?
     private var statusItem: NSStatusItem?
     private var loginItem: NSMenuItem?
     private var updateItem: NSMenuItem?
@@ -24,6 +25,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         notchController = NotchController(store: store)
         settingsWindow = SettingsWindowController(store: store, updater: updater)
+        pillPreview = PillPreviewOverlay()
         setUpMainMenu()
         setUpMenuBar()
         store.start()

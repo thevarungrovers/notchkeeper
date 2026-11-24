@@ -138,7 +138,9 @@ the height of the menu bar, in place of the notch. Whenever that tab can
 appear, the Notch tab also shows **Pill**, to change its closed width, closed
 height and opened width. Its opened height follows "Sessions shown before
 scrolling". On a screen with a notch, the size follows the hardware
-and can't be changed.
+and can't be changed. While Settings is open on the Notch tab, the pill shows
+on every screen without a notch, so each change shows right away; dragging
+the opened width opens it.
 
 ## Screen sharing
 
