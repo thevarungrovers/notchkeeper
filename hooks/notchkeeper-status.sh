@@ -1,33 +1,41 @@
 #!/usr/bin/env bash
-# Notchkeeper status hook for Claude Code and Codex.
+# Notchkeeper status hook for Claude Code, Codex and Cursor.
 #
 # Usage: notchkeeper-status.sh <state> [agent]
-#   state: working, needs_you, error, done, clear, or prompt (a prompt was
-#          sent: working, and the turn's clock restarts)
-#   agent: claude-code (default) or codex
+#   state: working, needs_you, error, done, clear, plus
+#          prompt  a prompt was sent: working, and the turn's clock restarts
+#          stop    Cursor's stop: error if its status says so, else done
+#   agent: claude-code (default), codex or cursor
 #
 # Reads the agent's hook payload from stdin and writes one JSON status file
 # per session to ~/.notchkeeper/status/. "clear" deletes the session's file.
-# Prints nothing and always exits 0, so it never blocks the agent or answers
-# a permission prompt.
+# Always exits 0 and prints nothing, except the one reply Cursor requires
+# before a prompt is sent, so it never blocks the agent or answers a
+# permission prompt.
 set -u
 
 STATE="${1:-}"
 AGENT="$(printf '%s' "${2:-claude-code}" | tr -cd 'a-z0-9-')"
 DIR="$HOME/.notchkeeper/status"
 
+# Cursor waits for this before sending the prompt; answer before anything can fail.
+if [ "$STATE" = "prompt" ] && [ "$AGENT" = "cursor" ]; then
+    printf '{"continue":true}\n'
+fi
+
 INPUT="$(cat 2>/dev/null || true)"
 
 command -v jq >/dev/null 2>&1 || exit 0
 
-SESSION_ID="" CWD="" EVENT="" TRANSCRIPT=""
-eval "$(printf '%s' "$INPUT" | jq -r '@sh "SESSION_ID=\(.session_id // "") CWD=\(.cwd // "") EVENT=\(.hook_event_name // "") TRANSCRIPT=\(.transcript_path // "")"' 2>/dev/null)"
+# Cursor names the session conversation_id and lists its folders instead of cwd.
+SESSION_ID="" CWD="" EVENT="" TRANSCRIPT="" STOP_STATUS=""
+eval "$(printf '%s' "$INPUT" | jq -r '@sh "SESSION_ID=\(.session_id // .conversation_id // "") CWD=\(.cwd // .workspace_roots[0]? // "") EVENT=\(.hook_event_name // "") TRANSCRIPT=\(.transcript_path // "") STOP_STATUS=\(.status // "")"' 2>/dev/null)"
 
 NEW_TURN=""
-if [ "$STATE" = "prompt" ]; then
-    STATE="working"
-    NEW_TURN=1
-fi
+case "$STATE" in
+    prompt) STATE="working"; NEW_TURN=1 ;;
+    stop) if [ "$STOP_STATUS" = "error" ]; then STATE="error"; else STATE="done"; fi ;;
+esac
 
 # Keep the file name safe even if the payload is odd.
 SESSION_ID="$(printf '%s' "$SESSION_ID" | tr -cd 'A-Za-z0-9._-')"
@@ -127,7 +135,9 @@ if [ -z "$TTY_PATH" ]; then
     done
 fi
 
-# Write atomically: temp file in the same directory, then rename.
+# Write atomically: temp file in the same directory, then rename. An editor
+# agent such as Cursor has no terminal but isn't a background run either, so
+# its tty is left out (null) rather than empty.
 TMP="$(mktemp "$DIR/.tmp.XXXXXX" 2>/dev/null)" || exit 0
 if jq -n \
     --arg state "$STATE" \
@@ -143,7 +153,8 @@ if jq -n \
     --arg cmux_surface "$CMUX_SURFACE" \
     --arg agent "$AGENT" \
     '{state: $state, cwd: $cwd, project: $project, title: $title, message: $message,
-      ts: $ts, started: $started, terminal_app: $terminal_app, tty: $tty,
+      ts: $ts, started: $started, terminal_app: $terminal_app,
+      tty: (if $tty == "" and $agent != "claude-code" then null else $tty end),
       cmux_workspace: $cmux_workspace, cmux_surface: $cmux_surface, agent: $agent}' \
     > "$TMP" 2>/dev/null; then
     mv -f "$TMP" "$FILE" 2>/dev/null

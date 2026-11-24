@@ -222,7 +222,7 @@ import Testing
     }
 }
 
-/// Codex, which keeps its hooks in their own file.
+/// Codex and Cursor, which keep their hooks in their own files.
 @Suite struct OtherAgentConnectorTests {
     let home = TempDir()
     let resources = repoRoot.appendingPathComponent("hooks")
@@ -243,12 +243,35 @@ import Testing
         #expect(Set(hooks.keys) == ["UserPromptSubmit", "PostToolUse", "PermissionRequest", "Stop", "SessionEnd"])
     }
 
+    @Test(arguments: [true, false])
+    func cursorGetsFlatHooksAVersionAndKeepsTheUsersOwn(withJQ: Bool) {
+        home.write(".cursor/hooks.json", #"{"version": 1, "hooks": {"stop": [{"command": "./hooks/mine.sh"}]}}"#)
+        let c = connector(.cursor, jq: withJQ ? AgentConnector.findJQ() : nil)
+        c.connect()
+        #expect(c.status == .connected)
+        var json = readJSON(home.path(".cursor/hooks.json")) ?? [:]
+        #expect(json["version"] as? Int == 1)
+        var stop = (json["hooks"] as? [String: [[String: Any]]])?["stop"]?.compactMap { $0["command"] as? String }
+        #expect(stop == ["./hooks/mine.sh", "\(home.url.path)/.notchkeeper/hooks/notchkeeper-status.sh stop cursor"])
+
+        c.disconnect()
+        #expect(c.status == .notConnected)
+        json = readJSON(home.path(".cursor/hooks.json")) ?? [:]
+        stop = (json["hooks"] as? [String: [[String: Any]]])?["stop"]?.compactMap { $0["command"] as? String }
+        #expect(stop == ["./hooks/mine.sh"])
+    }
+
+    @Test func aNewCursorFileGetsItsVersion() {
+        connector(.cursor).connect()
+        #expect(readJSON(home.path(".cursor/hooks.json"))?["version"] as? Int == 1)
+    }
+
     @Test func theSharedScriptStaysWhileAnotherAgentUsesIt() {
         let claude = connector(.claudeCode)
-        let codex = connector(.codex)
+        let cursor = connector(.cursor)
         claude.connect()
-        codex.connect()
-        codex.disconnect()
+        cursor.connect()
+        cursor.disconnect()
         #expect(FileManager.default.fileExists(atPath: script.path))
         #expect(claude.status == .connected)
         claude.disconnect()
@@ -256,9 +279,9 @@ import Testing
     }
 
     @Test func eachAgentIsCheckedOnItsOwn() {
-        connector(.claudeCode).connect()
-        let codex = connector(.codex)
-        codex.check()
-        #expect(codex.status == .notConnected)
+        connector(.codex).connect()
+        let cursor = connector(.cursor)
+        cursor.check()
+        #expect(cursor.status == .notConnected)
     }
 }

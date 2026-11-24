@@ -283,7 +283,7 @@ import Testing
     }
 
     @Test func otherAgentsAreNotCheckedForAClaudeProcess() throws {
-        write("c.json", ["state": "done", "cwd": "/tmp/c", "ts": now, "tty": "/dev/ttys001", "agent": "codex"])
+        write("c.json", ["state": "done", "cwd": "/tmp/c", "ts": now, "tty": "/dev/ttys001", "agent": "cursor"])
         try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -600)],
                                               ofItemAtPath: folder.path("c.json").path)
         let store = StatusStore(directory: folder.url)

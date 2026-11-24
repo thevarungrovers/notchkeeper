@@ -64,10 +64,10 @@ script that writes one JSON file per session to `~/.notchkeeper/status/`:
 `ts` is the latest activity, in Unix seconds. `started` is when the current
 turn began, used to show how long a working session has been running; it's
 optional and defaults to `ts`. `agent` names the coding agent: `claude-code`
-(the default when it's missing), `codex`, or any other name. Once sessions
-from more than one agent are listed, each row shows which: the icon of that
-agent's app when it's installed on your Mac (Claude for Claude Code, ChatGPT
-or Codex for Codex), otherwise its name.
+(the default when it's missing), `codex`, `cursor`, or any other name. Once
+sessions from more than one agent are listed, each row shows which: the icon
+of that agent's app when it's installed on your Mac (Claude for Claude Code,
+ChatGPT or Codex for Codex, Cursor for Cursor), otherwise its name.
 Notchkeeper ships no logos; the icons come from the apps you have.
 
 The hook also records where the session runs, so clicking its row can jump
@@ -123,29 +123,26 @@ Claude Code sends no hook when you interrupt a turn with Esc, so such a
 session would stay "working" forever. Instead, the app shows a working
 session with no activity for 10 minutes (adjustable in Settings) as idle.
 
-## Codex
+## Codex and Cursor
 
-The same hook script reports for Codex, with `codex` as its second argument.
-Connect adds these hooks to `~/.codex/hooks.json`, backed up first like
-Claude Code's settings:
+The same hook script reports for them, with the agent's name as its second
+argument. Each keeps its hooks in its own file, backed up before every
+change like Claude Code's:
 
-| Hook event | State written |
-|---|---|
-| `UserPromptSubmit` | `working` (a new turn) |
-| `PostToolUse` | `working` |
-| `PermissionRequest` | `needs_you` |
-| `Stop` | `done` |
-| `SessionEnd` | file deleted |
+| Agent | Hooks file | Hook event → state |
+|---|---|---|
+| Codex | `~/.codex/hooks.json` | `UserPromptSubmit` → `working` (new turn), `PostToolUse` → `working`, `PermissionRequest` → `needs_you`, `Stop` → `done`, `SessionEnd` → removed |
+| Cursor | `~/.cursor/hooks.json` | `beforeSubmitPrompt` → `working` (new turn), `postToolUse` → `working`, `stop` → `done`, or `error` when its status says so, `sessionEnd` → removed |
 
-- Codex runs a new or changed hook only once you trust it: after connecting
-  or updating, type `/hooks` in Codex and trust Notchkeeper's.
-- Notchkeeper doesn't touch Codex's `notify` setting.
-- Codex has no hook for a failed turn, so its sessions don't turn red.
-- The check that removes a session whose process has quit applies only to
-  Claude Code; Codex sessions go when they end, or after 12 hours.
-
-Cursor was tried and left out: its hooks have no "waiting for your approval"
-event, and its CLI didn't run them.
+- **Codex** runs a new or changed hook only once you trust it: after
+  connecting or updating, type `/hooks` in Codex and trust Notchkeeper's.
+  Notchkeeper doesn't touch Codex's `notify` setting.
+- **Cursor** has no hook for "waiting for your approval", so its sessions
+  never turn amber. Before a prompt is sent, Cursor waits for a reply; the
+  script answers `{"continue":true}` and never holds anything up. A chat in
+  the editor has no terminal, so clicking its row brings Cursor forward.
+- The checks that remove a session whose process has quit apply only to
+  Claude Code; Codex and Cursor sessions go when they end, or after 12 hours.
 
 ## More than one screen
 
@@ -232,8 +229,8 @@ without an entitlement Apple grants only to signed apps.
    After updating Notchkeeper, Settings shows **Update** if the hooks
    changed. **Disconnect** removes everything Connect added.
 
-   **Codex** connects the same way, from its own card on the Agents tab.
-   See [Codex](#codex).
+   **Codex and Cursor** connect the same way, from their own cards on the
+   Agents tab. See [Codex and Cursor](#codex-and-cursor).
 
 3. **Try it**: start a Claude Code session and give it a prompt. A blue dot
    should appear in the notch ear. You can also fake a session by hand:
