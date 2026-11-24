@@ -182,8 +182,10 @@ struct NotchView: View {
                 let maxRows = settings.maxVisibleRows
                 ScrollView(showsIndicators: false) {
                     LazyVStack(spacing: 0) {
+                        // Marked by agent only once more than one has sessions.
+                        let showAgent = Set(store.sessions.map(\.agent)).count > 1
                         ForEach(store.sessions) { session in
-                            SessionRow(session: session, store: store, ui: ui)
+                            SessionRow(session: session, store: store, ui: ui, showAgent: showAgent)
                         }
                     }
                     .background(GeometryReader { geometry in
@@ -347,10 +349,37 @@ private struct MoreHint: View {
     }
 }
 
+/// Which agent a session belongs to: the icon of that agent's app when it's
+/// installed on this Mac, otherwise the agent's name.
+private struct AgentBadge: View {
+    let agent: String
+
+    var body: some View {
+        Group {
+            if let icon = Agent.appIcon(agent) {
+                Image(nsImage: icon)
+                    .resizable()
+                    .interpolation(.high)
+                    .frame(width: 15, height: 15)
+            } else {
+                Text(Agent.name(agent))
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundColor(.white.opacity(0.7))
+                    .padding(.horizontal, 4)
+                    .frame(height: 14)
+                    .background(RoundedRectangle(cornerRadius: 3).fill(Color.white.opacity(0.14)))
+            }
+        }
+        .help(Agent.name(agent))
+        .accessibilityLabel(Agent.name(agent))
+    }
+}
+
 private struct SessionRow: View {
     let session: Session
     let store: StatusStore
     @ObservedObject var ui: NotchUIState
+    let showAgent: Bool
     @ObservedObject private var settings = AppSettings.shared
 
     private var hovering: Bool { ui.hoveredSessionID == session.id }
@@ -360,10 +389,13 @@ private struct SessionRow: View {
         HStack(spacing: 10) {
             StatusDot(state: session.state)
             VStack(alignment: .leading, spacing: 2) {
-                Text(session.title.isEmpty ? session.project : session.title)
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundColor(.white)
-                    .lineLimit(1)
+                HStack(spacing: 5) {
+                    if showAgent { AgentBadge(agent: session.agent) }
+                    Text(session.title.isEmpty ? session.project : session.title)
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundColor(.white)
+                        .lineLimit(1)
+                }
                 if let detail = detailLine {
                     Text(detail)
                         .font(.system(size: 11))
