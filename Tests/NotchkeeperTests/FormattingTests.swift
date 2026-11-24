@@ -48,3 +48,34 @@ import Testing
         #expect(TerminalActivator.terminalScript(tty: "/dev/ttys003").contains(#"tty of t is "/dev/ttys003""#))
     }
 }
+
+@Suite struct MoreHintTests {
+    let row = NotchStyle.rowHeight
+
+    @Test func nothingIsHiddenWhenEverythingFits() {
+        #expect(NotchStyle.hiddenRowsBelow(total: 3, visibleRows: 4, offset: 0).isEmpty)
+        #expect(NotchStyle.hiddenRowsBelow(total: 4, visibleRows: 4, offset: 0).isEmpty)
+    }
+
+    @Test func countsTheRowsBelowTheVisiblePart() {
+        #expect(NotchStyle.hiddenRowsBelow(total: 6, visibleRows: 4, offset: 0) == 4..<6)
+        #expect(NotchStyle.hiddenRowsBelow(total: 6, visibleRows: 4, offset: row) == 5..<6)
+        #expect(NotchStyle.hiddenRowsBelow(total: 6, visibleRows: 4, offset: 2 * row).isEmpty)
+    }
+
+    @Test func aRowCountsAsShownOnceHalfOfItIs() {
+        #expect(NotchStyle.hiddenRowsBelow(total: 6, visibleRows: 4, offset: row / 2 - 1) == 4..<6)
+        #expect(NotchStyle.hiddenRowsBelow(total: 6, visibleRows: 4, offset: row / 2) == 5..<6)
+    }
+
+    @Test func overscrollStaysInRange() {
+        #expect(NotchStyle.hiddenRowsBelow(total: 6, visibleRows: 4, offset: -30) == 4..<6)
+        #expect(NotchStyle.hiddenRowsBelow(total: 6, visibleRows: 4, offset: 10 * row).isEmpty)
+    }
+
+    @Test func theHintAddsHeightOnlyWhenTheListScrolls() {
+        let fits = NotchStyle.expandedHeight(notchHeight: 32, sessions: 4, maxRows: 4)
+        let scrolls = NotchStyle.expandedHeight(notchHeight: 32, sessions: 5, maxRows: 4)
+        #expect(scrolls - fits == NotchStyle.moreHintHeight)
+    }
+}

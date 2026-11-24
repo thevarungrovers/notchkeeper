@@ -7,6 +7,8 @@ enum NotchStyle {
     static let expandedWidth: CGFloat = 400
     static let rowHeight: CGFloat = 48
     static let listBottomPadding: CGFloat = 8
+    /// The "+N more" strip under the list, there only when the list scrolls.
+    static let moreHintHeight: CGFloat = 18
     static let cornerRadius: CGFloat = 10
     static let expandedCornerRadius: CGFloat = 18
 
@@ -16,7 +18,17 @@ enum NotchStyle {
     static let morphSettle: TimeInterval = 0.45
 
     static func expandedHeight(notchHeight: CGFloat, sessions: Int, maxRows: Int) -> CGFloat {
-        notchHeight + CGFloat(min(max(sessions, 1), maxRows)) * rowHeight + listBottomPadding
+        notchHeight + CGFloat(min(max(sessions, 1), maxRows)) * rowHeight
+            + (sessions > maxRows ? moreHintHeight : 0) + listBottomPadding
+    }
+
+    /// The rows below the visible part of the list, scrolled `offset` points
+    /// down. A row counts as hidden while less than half of it shows.
+    static func hiddenRowsBelow(total: Int, visibleRows: Int, offset: CGFloat) -> Range<Int> {
+        guard total > visibleRows else { return total..<total }
+        let bottom = max(offset, 0) + CGFloat(visibleRows) * rowHeight
+        let lastShown = Int((bottom / rowHeight - 0.5).rounded(.down))
+        return min(max(lastShown + 1, visibleRows), total)..<total
     }
 
     static let needsYou = Color(red: 255 / 255, green: 176 / 255, blue: 32 / 255) // #FFB020
@@ -154,21 +166,35 @@ struct NotchView: View {
                     .frame(maxWidth: .infinity)
                     .frame(height: NotchStyle.rowHeight)
             } else {
+                let maxRows = settings.maxVisibleRows
                 ScrollView(showsIndicators: false) {
                     LazyVStack(spacing: 0) {
                         ForEach(store.sessions) { session in
                             SessionRow(session: session, store: store, ui: ui)
                         }
                     }
+                    .background(GeometryReader { geometry in
+                        Color.clear.preference(
+                            key: ListOffsetKey.self,
+                            value: -geometry.frame(in: .named(Self.listSpace)).minY
+                        )
+                    })
                 }
-                .frame(
-                    height: CGFloat(min(store.sessions.count, settings.maxVisibleRows))
-                        * NotchStyle.rowHeight
-                )
+                .coordinateSpace(name: Self.listSpace)
+                .onPreferenceChange(ListOffsetKey.self) { ui.listOffset = $0 }
+                .frame(height: CGFloat(min(store.sessions.count, maxRows)) * NotchStyle.rowHeight)
+                if store.sessions.count > maxRows {
+                    let hidden = NotchStyle.hiddenRowsBelow(
+                        total: store.sessions.count, visibleRows: maxRows, offset: ui.listOffset
+                    )
+                    MoreHint(hidden: Array(store.sessions[hidden]))
+                }
             }
         }
         .padding(.bottom, NotchStyle.listBottomPadding)
     }
+
+    private static let listSpace = "sessionList"
 
     fileprivate var collapsedWidth: CGFloat {
         ui.notchWidth + (store.sessions.isEmpty ? 0 : NotchStyle.earWidth)
@@ -233,6 +259,46 @@ struct NotchMorph: View, Animatable {
 
     private func lerp(_ a: CGFloat, _ b: CGFloat, _ t: CGFloat) -> CGFloat { a + (b - a) * t }
     private func clamp(_ x: CGFloat) -> CGFloat { min(max(x, 0), 1) }
+}
+
+/// How far the session list is scrolled.
+private struct ListOffsetKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
+}
+
+/// "+N more" under a list that scrolls, counting the rows still below.
+/// It turns amber when one of them is waiting for you, and fades out once
+/// the last row is in view.
+private struct MoreHint: View {
+    let hidden: [Session]
+
+    var body: some View {
+        let waiting = hidden.filter { $0.state == .needsYou }.count
+        let color = waiting > 0 ? NotchStyle.needsYou : Color.white.opacity(0.45)
+        HStack(spacing: 8) {
+            LinearGradient(colors: [color.opacity(0), color.opacity(0.4)], startPoint: .leading, endPoint: .trailing)
+                .frame(height: 1)
+            Text(text(waiting: waiting))
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundColor(color)
+                .fixedSize()
+            LinearGradient(colors: [color.opacity(0.4), color.opacity(0)], startPoint: .leading, endPoint: .trailing)
+                .frame(height: 1)
+        }
+        .padding(.horizontal, 24)
+        .frame(height: NotchStyle.moreHintHeight)
+        .opacity(hidden.isEmpty ? 0 : 1)
+        .animation(.easeOut(duration: 0.15), value: hidden.count)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(hidden.isEmpty ? "" : text(waiting: waiting))
+    }
+
+    private func text(waiting: Int) -> String {
+        if waiting == 0 { return "+\(hidden.count) more" }
+        if waiting == hidden.count { return "+\(waiting) needs you" }
+        return "+\(hidden.count) more · \(waiting) needs you"
+    }
 }
 
 private struct SessionRow: View {

@@ -10,6 +10,8 @@ final class NotchUIState: ObservableObject {
     /// The opened panel's width: fixed on a notch, the pill setting elsewhere.
     @Published var expandedWidth: CGFloat = NotchStyle.expandedWidth
     @Published var hoveredSessionID: String?
+    /// How far the opened list is scrolled, for the "+N more" hint.
+    @Published var listOffset: CGFloat = 0
 }
 
 final class NotchPanel: NSPanel {
