@@ -24,6 +24,58 @@ import Testing
 
     func status() -> [String: Any] { readJSON(statusFile) ?? [:] }
 
+    @discardableResult
+    func hook(_ state: String, agent: String, _ payload: [String: Any]) -> (status: Int32, output: String) {
+        let data = try! JSONSerialization.data(withJSONObject: payload)
+        let env = ["HOME": home.url.path, "PATH": ProcessInfo.processInfo.environment["PATH"] ?? "/usr/bin:/bin"]
+        return run("/bin/bash", [script, state, agent], input: String(data: data, encoding: .utf8)!, environment: env)
+    }
+
+    // MARK: Other agents
+
+    @Test func claudeCodeIsTheDefaultAgent() {
+        hook("working", ["session_id": "s1", "cwd": "/tmp/demo-project"])
+        #expect(status()["agent"] as? String == "claude-code")
+    }
+
+    @Test func codexUsesTheSameFieldsAndNamesItself() {
+        let result = hook("needs_you", agent: "codex", [
+            "session_id": "s1", "cwd": "/tmp/demo-project", "hook_event_name": "PermissionRequest",
+            "tool_name": "shell", "tool_input": ["description": "Run the tests"],
+        ])
+        #expect(result.output.isEmpty)
+        #expect(status()["agent"] as? String == "codex")
+        #expect(status()["state"] as? String == "needs_you")
+        #expect(status()["message"] as? String == "Run the tests")
+    }
+
+    @Test func cursorGetsItsRequiredReplyAndItsOwnFields() {
+        let result = hook("prompt", agent: "cursor", [
+            "conversation_id": "s1", "workspace_roots": ["/tmp/demo-project"], "hook_event_name": "beforeSubmitPrompt",
+        ])
+        #expect(result.output.trimmingCharacters(in: .whitespacesAndNewlines) == #"{"continue":true}"#)
+        #expect(status()["state"] as? String == "working")
+        #expect(status()["cwd"] as? String == "/tmp/demo-project")
+        #expect(status()["agent"] as? String == "cursor")
+    }
+
+    @Test func cursorsStopStatusPicksDoneOrError() {
+        hook("stop", agent: "cursor", ["conversation_id": "s1", "hook_event_name": "stop", "status": "error"])
+        #expect(status()["state"] as? String == "error")
+        hook("stop", agent: "cursor", ["conversation_id": "s1", "hook_event_name": "stop", "status": "aborted"])
+        #expect(status()["state"] as? String == "done")
+    }
+
+    @Test func aPromptRestartsTheTurnsClock() throws {
+        hook("working", ["session_id": "s1", "cwd": "/tmp/p", "hook_event_name": "PostToolUse"])
+        var s = status()
+        s["started"] = 1000
+        let data = try JSONSerialization.data(withJSONObject: s)
+        try data.write(to: statusFile)
+        hook("prompt", agent: "cursor", ["conversation_id": "s1", "hook_event_name": "beforeSubmitPrompt"])
+        #expect(status()["started"] as? Int != 1000)
+    }
+
     // MARK: Basics
 
     @Test func writesWorkingStatus() {
