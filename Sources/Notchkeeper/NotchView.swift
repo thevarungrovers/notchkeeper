@@ -22,6 +22,17 @@ enum NotchStyle {
             + (sessions > maxRows ? moreHintHeight : 0) + listBottomPadding
     }
 
+    /// How many sessions are in each state, most urgent first, for the
+    /// header's grid of counts. It has room for four: with five states at
+    /// once, idle is left out, since its grey rows say it anyway.
+    static func stateCounts(_ states: [SessionState]) -> [(state: SessionState, count: Int)] {
+        let counts = [SessionState.needsYou, .error, .done, .working, .idle].compactMap { state in
+            let count = states.filter { $0 == state }.count
+            return count > 0 ? (state: state, count: count) : nil
+        }
+        return Array(counts.prefix(4))
+    }
+
     /// The rows below the visible part of the list, scrolled `offset` points
     /// down. A row counts as hidden while less than half of it shows.
     static func hiddenRowsBelow(total: Int, visibleRows: Int, offset: CGFloat) -> Range<Int> {
@@ -97,12 +108,10 @@ struct NotchView: View {
             headerButtons
                 .frame(width: side, alignment: .leading)
             Spacer(minLength: 0)
-            Text(summary)
-                .font(.system(size: 11))
-                .foregroundColor(.white.opacity(0.6))
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
+            StateCounts(counts: stateCounts)
                 .frame(width: side, alignment: .trailing)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(summary)
         }
         .padding(.horizontal, 14)
         .frame(height: ui.notchHeight)
@@ -147,6 +156,10 @@ struct NotchView: View {
         case .done: return store.sessions.contains { $0.state == .working }
         case .needsYou, .error, .idle: return false
         }
+    }
+
+    private var stateCounts: [(state: SessionState, count: Int)] {
+        NotchStyle.stateCounts(store.sessions.map(\.state))
     }
 
     private var summary: String {
@@ -255,6 +268,39 @@ struct NotchMorph: View, Animatable {
 
     private func lerp(_ a: CGFloat, _ b: CGFloat, _ t: CGFloat) -> CGFloat { a + (b - a) * t }
     private func clamp(_ x: CGFloat) -> CGFloat { min(max(x, 0), 1) }
+}
+
+/// The opened header's counts: a number and a dot per state, two to a
+/// row, most urgent first, so it never needs more room than the header has.
+private struct StateCounts: View {
+    let counts: [(state: SessionState, count: Int)]
+
+    var body: some View {
+        let rows = stride(from: 0, to: counts.count, by: 2).map { Array(counts[$0..<min($0 + 2, counts.count)]) }
+        Grid(horizontalSpacing: 6, verticalSpacing: 1) {
+            ForEach(rows.indices, id: \.self) { index in
+                GridRow {
+                    item(rows[index][0])
+                    if rows[index].count > 1 {
+                        Rectangle()
+                            .fill(Color.white.opacity(0.2))
+                            .frame(width: 1, height: 9)
+                        item(rows[index][1])
+                    }
+                }
+            }
+        }
+    }
+
+    private func item(_ entry: (state: SessionState, count: Int)) -> some View {
+        HStack(spacing: 4) {
+            Text("\(entry.count)")
+                .font(.system(size: 10, weight: .semibold).monospacedDigit())
+                .foregroundColor(.white.opacity(0.75))
+            Circle().fill(entry.state.color).frame(width: 6, height: 6)
+        }
+        .gridColumnAlignment(.trailing)
+    }
 }
 
 /// "+N more" under a list that scrolls, counting the rows still below.

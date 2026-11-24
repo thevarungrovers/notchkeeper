@@ -79,3 +79,17 @@ import Testing
         #expect(scrolls - fits == NotchStyle.moreHintHeight)
     }
 }
+
+@Suite struct StateCountTests {
+    @Test func countsEachStateMostUrgentFirst() {
+        let counts = NotchStyle.stateCounts([.working, .done, .working, .error, .working])
+        #expect(counts.map(\.state) == [.error, .done, .working])
+        #expect(counts.map(\.count) == [1, 1, 3])
+    }
+
+    @Test func leavesIdleOutWhenAllFiveStatesShow() {
+        let counts = NotchStyle.stateCounts([.idle, .working, .done, .error, .needsYou])
+        #expect(counts.map(\.state) == [.needsYou, .error, .done, .working])
+        #expect(NotchStyle.stateCounts([.idle, .working]).map(\.state) == [.working, .idle])
+    }
+}
