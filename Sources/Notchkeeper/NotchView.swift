@@ -378,13 +378,16 @@ private struct SessionRow: View {
     }
 
     /// Finished and working sessions have no status text; the green dot and
-    /// the typing dots say it.
+    /// the typing dots say it. Background runs (`claude -p` from a script)
+    /// say so, since nobody can interrupt them with Esc.
     private var subtitle: String? {
         switch session.state {
         case .needsYou: return session.message.isEmpty ? "Waiting for you" : session.message
         case .error: return session.message.isEmpty ? "Stopped with an error" : session.message
-        case .done, .working: return nil
-        case .idle: return "No activity, possibly interrupted"
+        case .done, .working: return session.hasNoTerminal ? "Background run" : nil
+        case .idle:
+            return session.hasNoTerminal ? "Background run, no activity for a while"
+                                         : "No activity, possibly interrupted"
         }
     }
 
