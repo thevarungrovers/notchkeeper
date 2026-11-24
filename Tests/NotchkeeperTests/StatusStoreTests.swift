@@ -264,3 +264,38 @@ import Testing
         #expect(Set(store.sessions.map(\.id)) == ["w", "n"])
     }
 }
+
+@Suite struct AgentFieldTests {
+    let folder = TempDir()
+    let now = Date().timeIntervalSince1970
+
+    func write(_ name: String, _ fields: [String: Any]) {
+        let data = try! JSONSerialization.data(withJSONObject: fields)
+        folder.write(name, String(data: data, encoding: .utf8)!)
+    }
+
+    @Test func readsTheAgentAndDefaultsToClaudeCode() {
+        write("a.json", ["state": "done", "cwd": "/tmp/a", "ts": now, "agent": " Codex "])
+        write("b.json", ["state": "done", "cwd": "/tmp/b", "ts": now - 1])
+        let store = StatusStore(directory: folder.url)
+        store.refresh()
+        #expect(store.sessions.map(\.agent) == ["codex", Agent.claudeCode])
+    }
+
+    @Test func otherAgentsAreNotCheckedForAClaudeProcess() throws {
+        write("c.json", ["state": "done", "cwd": "/tmp/c", "ts": now, "tty": "/dev/ttys001", "agent": "cursor"])
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -600)],
+                                              ofItemAtPath: folder.path("c.json").path)
+        let store = StatusStore(directory: folder.url)
+        store.refresh()
+        store.removeQuitSessions(processes: [])
+        store.removeQuitSessions(processes: [])
+        #expect(store.sessions.map(\.id) == ["c"])
+    }
+
+    @Test func namesKnownAgentsAndKeepsOthersAsWritten() {
+        #expect(Agent.name("codex") == "Codex")
+        #expect(Agent.name(Agent.claudeCode) == "Claude Code")
+        #expect(Agent.name("aider") == "aider")
+    }
+}

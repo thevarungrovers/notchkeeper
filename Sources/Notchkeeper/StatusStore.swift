@@ -48,6 +48,8 @@ struct Session: Identifiable, Equatable {
     var fromCurrentHook = false
     /// When the status file last changed.
     var modified = Date.distantPast
+    /// Which coding agent the session belongs to; see `Agent`.
+    var agent = Agent.claudeCode
 }
 
 /// Watches the status directory where agent hooks drop one JSON file per session.
@@ -141,7 +143,10 @@ final class StatusStore: ObservableObject {
     ) -> [String] {
         let folders = Set(processes.compactMap { $0.1.map(standardized) })
         return sessions.filter { session in
-            guard session.fromCurrentHook, now.timeIntervalSince(session.modified) >= minimumQuietTime else {
+            // Only Claude Code sessions have a process to look for.
+            guard session.fromCurrentHook, session.agent == Agent.claudeCode,
+                  now.timeIntervalSince(session.modified) >= minimumQuietTime
+            else {
                 return false
             }
             if processes.contains(where: { $0.0.arguments.contains(session.id) }) { return false }
@@ -189,6 +194,7 @@ final class StatusStore: ObservableObject {
         var tty: String?
         var cmux_workspace: String?
         var cmux_surface: String?
+        var agent: String?
     }
 
     func refresh() {
@@ -238,7 +244,8 @@ final class StatusStore: ObservableObject {
                 cmuxSurface: file.cmux_surface ?? "",
                 hasNoTerminal: file.tty?.isEmpty ?? false,
                 fromCurrentHook: file.tty != nil,
-                modified: modified
+                modified: modified,
+                agent: Agent.id(from: file.agent)
             ))
         }
 
