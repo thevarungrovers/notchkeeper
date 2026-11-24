@@ -3,6 +3,18 @@
 Notchkeeper uses [semantic versioning](https://semver.org): the middle number
 goes up for new features, the last number for fixes.
 
+## 0.16.0
+
+- **"+N more"** under a session list that scrolls, counting the rows still
+  below; amber when one of them needs you, gone once the last row shows.
+- The opened notch's header shows a count and a dot per state, two to a
+  row, in place of a sentence that got cut off.
+- **Live pill preview**: while Settings is open on the Notch tab, the pill
+  shows on every screen without a notch and follows the sliders; dragging
+  the opened width opens it.
+- Sessions without a terminal (`claude -p` from scripts) are labelled
+  "Background run", and no longer called possibly interrupted when idle.
+
 ## 0.15.0
 
 - **Redesigned Settings**: five tabs along the top (General, Notch, Alerts,

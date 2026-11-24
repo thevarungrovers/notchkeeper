@@ -16,10 +16,6 @@ final class SettingsWindowController {
         Self.add("Alerts", symbol: "bell", to: tabs, AlertsTab(settings: .shared))
         Self.add("Sessions", symbol: "list.bullet", to: tabs, SessionsTab(settings: .shared, store: store))
         Self.add("Agents", symbol: "terminal", to: tabs, AgentsTab(connector: connector))
-        tabs.onSelect = { index in
-            if index == SettingsTabController.agentsIndex { connector.check() }
-        }
-
         window = NSWindow(contentViewController: tabs)
         window.styleMask = [.titled, .closable, .miniaturizable]
         window.toolbarStyle = .preference
@@ -27,6 +23,31 @@ final class SettingsWindowController {
         window.center()
         self.tabs = tabs
         self.connector = connector
+
+        tabs.onSelect = { [weak self] index in
+            if index == SettingsTabController.agentsIndex { connector.check() }
+            self?.updatePillPreview()
+        }
+        NotificationCenter.default.addObserver(
+            forName: NSWindow.willCloseNotification, object: window, queue: .main
+        ) { [weak self] _ in
+            self?.updatePillPreview(closing: true)
+        }
+        for name in [NSWindow.didMiniaturizeNotification, NSWindow.didDeminiaturizeNotification] {
+            NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
+                self?.updatePillPreview()
+            }
+        }
+    }
+
+    /// The pill is previewed on every screen while its size can be changed:
+    /// Settings open, on the Notch tab.
+    private func updatePillPreview(closing: Bool = false) {
+        let editing = !closing && window.isVisible && !window.isMiniaturized
+            && tabs.selectedTabViewItemIndex == SettingsTabController.notchIndex
+        let state = PillPreviewState.shared
+        if state.editing != editing { state.editing = editing }
+        if !editing { state.showOpen = false }
     }
 
     private static func add<Content: View>(_ title: String, symbol: String, to tabs: SettingsTabController,
@@ -65,12 +86,14 @@ final class SettingsWindowController {
         tabs.fitWindow(animated: false)
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+        updatePillPreview()
     }
 }
 
 /// Toolbar tabs, like the settings of Safari or Mail: the window takes the
 /// height of the selected tab, and follows it when that tab grows or shrinks.
 final class SettingsTabController: NSTabViewController {
+    static let notchIndex = 1
     static let agentsIndex = 4
     var onSelect: ((Int) -> Void)?
     /// Each tab's content size, as it last measured itself.

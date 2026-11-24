@@ -224,16 +224,19 @@ struct NotchTab: View {
                 sliderRow("Closed height", value: $settings.pillHeight, range: AppSettings.pillHeightRange)
             }
             RowDivider()
-            sliderRow("Opened width", value: $settings.pillOpenWidth, range: AppSettings.pillOpenWidthRange)
+            sliderRow("Opened width", value: $settings.pillOpenWidth, range: AppSettings.pillOpenWidthRange) {
+                PillPreviewState.shared.openWhileDragging($0)
+            }
         }
     }
 
-    private func sliderRow(_ title: String, value: Binding<Double>, range: ClosedRange<Double>) -> some View {
+    private func sliderRow(_ title: String, value: Binding<Double>, range: ClosedRange<Double>,
+                           onEditingChanged: @escaping (Bool) -> Void = { _ in }) -> some View {
         SettingsRow {
             Text(title).frame(width: 110, alignment: .leading)
             // Rounded in the binding: a step would draw a tick for every point.
             Slider(value: Binding(get: { value.wrappedValue }, set: { value.wrappedValue = $0.rounded() }),
-                   in: range)
+                   in: range, onEditingChanged: onEditingChanged)
             Text("\(Int(value.wrappedValue)) pt")
                 .font(.system(size: 12).monospacedDigit())
                 .foregroundStyle(.secondary)

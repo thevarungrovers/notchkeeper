@@ -14,7 +14,7 @@ windows or alt-tabbing through terminals.
 - When a session starts **waiting for you** or **fails**, Notchkeeper plays a
   sound and auto-expands for a few seconds. When one **finishes**, it plays a
   softer sound. Sessions with no terminal, such as `claude -p` runs from
-  scripts, stay silent. To silence one session, hover its row and click the
+  scripts, stay silent and are labelled "Background run". To silence one session, hover its row and click the
   bell; to silence everything, click the speaker at the top left of the
   opened notch.
 - **Do Not Disturb** holds back the sounds and the opening by itself, for a
@@ -138,7 +138,9 @@ the height of the menu bar, in place of the notch. Whenever that tab can
 appear, the Notch tab also shows **Pill**, to change its closed width, closed
 height and opened width. Its opened height follows "Sessions shown before
 scrolling". On a screen with a notch, the size follows the hardware
-and can't be changed.
+and can't be changed. While Settings is open on the Notch tab, the pill shows
+on every screen without a notch, so each change shows right away; dragging
+the opened width opens it.
 
 ## Screen sharing
 

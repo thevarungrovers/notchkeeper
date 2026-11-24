@@ -48,3 +48,48 @@ import Testing
         #expect(TerminalActivator.terminalScript(tty: "/dev/ttys003").contains(#"tty of t is "/dev/ttys003""#))
     }
 }
+
+@Suite struct MoreHintTests {
+    let row = NotchStyle.rowHeight
+
+    @Test func nothingIsHiddenWhenEverythingFits() {
+        #expect(NotchStyle.hiddenRowsBelow(total: 3, visibleRows: 4, offset: 0).isEmpty)
+        #expect(NotchStyle.hiddenRowsBelow(total: 4, visibleRows: 4, offset: 0).isEmpty)
+    }
+
+    @Test func countsTheRowsBelowTheVisiblePart() {
+        #expect(NotchStyle.hiddenRowsBelow(total: 6, visibleRows: 4, offset: 0) == 4..<6)
+        #expect(NotchStyle.hiddenRowsBelow(total: 6, visibleRows: 4, offset: row) == 5..<6)
+        #expect(NotchStyle.hiddenRowsBelow(total: 6, visibleRows: 4, offset: 2 * row).isEmpty)
+    }
+
+    @Test func aRowCountsAsShownOnceHalfOfItIs() {
+        #expect(NotchStyle.hiddenRowsBelow(total: 6, visibleRows: 4, offset: row / 2 - 1) == 4..<6)
+        #expect(NotchStyle.hiddenRowsBelow(total: 6, visibleRows: 4, offset: row / 2) == 5..<6)
+    }
+
+    @Test func overscrollStaysInRange() {
+        #expect(NotchStyle.hiddenRowsBelow(total: 6, visibleRows: 4, offset: -30) == 4..<6)
+        #expect(NotchStyle.hiddenRowsBelow(total: 6, visibleRows: 4, offset: 10 * row).isEmpty)
+    }
+
+    @Test func theHintAddsHeightOnlyWhenTheListScrolls() {
+        let fits = NotchStyle.expandedHeight(notchHeight: 32, sessions: 4, maxRows: 4)
+        let scrolls = NotchStyle.expandedHeight(notchHeight: 32, sessions: 5, maxRows: 4)
+        #expect(scrolls - fits == NotchStyle.moreHintHeight)
+    }
+}
+
+@Suite struct StateCountTests {
+    @Test func countsEachStateMostUrgentFirst() {
+        let counts = NotchStyle.stateCounts([.working, .done, .working, .error, .working])
+        #expect(counts.map(\.state) == [.error, .done, .working])
+        #expect(counts.map(\.count) == [1, 1, 3])
+    }
+
+    @Test func leavesIdleOutWhenAllFiveStatesShow() {
+        let counts = NotchStyle.stateCounts([.idle, .working, .done, .error, .needsYou])
+        #expect(counts.map(\.state) == [.needsYou, .error, .done, .working])
+        #expect(NotchStyle.stateCounts([.idle, .working]).map(\.state) == [.working, .idle])
+    }
+}
