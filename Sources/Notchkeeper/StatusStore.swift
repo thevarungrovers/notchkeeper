@@ -67,8 +67,11 @@ final class StatusStore: ObservableObject {
 
     /// Lists running Claude Code processes and reads their folders; replaceable for tests.
     var listClaudeProcesses: () -> [TerminalLocator.ClaudeProcess] = {
-        TerminalLocator.claudeProcesses(withTerminalOnly: false)
+        TerminalLocator.claudeProcesses(withTerminalOnly: false, agents: StatusStore.checkedAgents)
     }
+    /// Agents whose quit sessions can be found: Claude Code, and Cursor's CLI,
+    /// which sends nothing when quit with Ctrl-C.
+    static let checkedAgents: Set<String> = [Agent.claudeCode, "cursor"]
     var processDirectory: (Int32) -> String? = TerminalLocator.currentDirectory(of:)
 
     let directory: URL
@@ -138,22 +141,26 @@ final class StatusStore: ObservableObject {
         if removed { refresh() }
     }
 
-    /// Sessions that can be checked and have no running Claude Code process:
-    /// none started with the session's ID, and none in the session's folder.
+    /// Sessions that can be checked and have no running process of their
+    /// agent: none started with the session's ID, none on the session's
+    /// terminal (Cursor), and none in the session's folder.
     static func sessionsWithoutProcess(
         _ sessions: [Session],
         processes: [(TerminalLocator.ClaudeProcess, String?)],
         now: Date
     ) -> [String] {
-        let folders = Set(processes.compactMap { $0.1.map(standardized) })
         return sessions.filter { session in
-            // Only Claude Code sessions have a process to look for.
-            guard session.fromCurrentHook, session.agent == Agent.claudeCode,
+            // A Cursor chat in the editor has no terminal, and no process of its own.
+            guard session.fromCurrentHook, checkedAgents.contains(session.agent),
+                  session.agent == Agent.claudeCode || !session.tty.isEmpty,
                   now.timeIntervalSince(session.modified) >= minimumQuietTime
             else {
                 return false
             }
-            if processes.contains(where: { $0.0.arguments.contains(session.id) }) { return false }
+            let own = processes.filter { $0.0.agent == session.agent }
+            if own.contains(where: { $0.0.arguments.contains(session.id) }) { return false }
+            if !session.tty.isEmpty, own.contains(where: { "/dev/" + $0.0.tty == session.tty }) { return false }
+            let folders = Set(own.compactMap { $0.1.map(standardized) })
             if !session.cwd.isEmpty, folders.contains(standardized(session.cwd)) { return false }
             return true
         }.map(\.id)

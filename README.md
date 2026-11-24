@@ -146,8 +146,11 @@ change like Claude Code's:
   and to you. With `cursor-agent -p`, Cursor sends no prompt or stop hooks,
   so such runs show as working until they end. A chat in the editor has no
   terminal, so clicking its row brings Cursor forward.
-- The checks that remove a session whose process has quit apply only to
-  Claude Code; Codex and Cursor sessions go when they end, or after 12 hours.
+- The check that removes a session whose process has quit covers Claude Code
+  and Cursor's CLI, which sends nothing when quit with Ctrl-C; a Cursor
+  session counts as running while a `cursor-agent` process is on its
+  terminal. Codex sessions and Cursor editor chats go when they end, or
+  after 12 hours.
 
 ## More than one screen
 

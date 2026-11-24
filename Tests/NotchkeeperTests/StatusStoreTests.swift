@@ -283,7 +283,7 @@ import Testing
     }
 
     @Test func otherAgentsAreNotCheckedForAClaudeProcess() throws {
-        write("c.json", ["state": "done", "cwd": "/tmp/c", "ts": now, "tty": "/dev/ttys001", "agent": "cursor"])
+        write("c.json", ["state": "done", "cwd": "/tmp/c", "ts": now, "tty": "/dev/ttys001", "agent": "codex"])
         try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -600)],
                                               ofItemAtPath: folder.path("c.json").path)
         let store = StatusStore(directory: folder.url)
@@ -291,6 +291,46 @@ import Testing
         store.removeQuitSessions(processes: [])
         store.removeQuitSessions(processes: [])
         #expect(store.sessions.map(\.id) == ["c"])
+    }
+
+    typealias Proc = TerminalLocator.ClaudeProcess
+
+    func cursorStore() throws -> StatusStore {
+        write("k.json", ["state": "needs_you", "cwd": "/tmp/k", "ts": now, "tty": "/dev/ttys004", "agent": "cursor"])
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -600)],
+                                              ofItemAtPath: folder.path("k.json").path)
+        let store = StatusStore(directory: folder.url)
+        store.refresh()
+        return store
+    }
+
+    @Test func aQuitCursorCLISessionIsRemoved() throws {
+        let store = try cursorStore()
+        // A Claude Code process on the same terminal doesn't count.
+        let others = [(Proc(pid: 1, tty: "ttys004", arguments: "claude"), String?.none)]
+        store.removeQuitSessions(processes: others)
+        store.removeQuitSessions(processes: others)
+        #expect(store.sessions.isEmpty)
+    }
+
+    @Test func aRunningCursorCLIOnTheSessionsTerminalKeepsIt() throws {
+        let store = try cursorStore()
+        let cursor = [(Proc(pid: 2, tty: "ttys004", arguments: "/x/agent /x/cursor-agent/index.js", agent: "cursor"),
+                       String?.none)]
+        store.removeQuitSessions(processes: cursor)
+        store.removeQuitSessions(processes: cursor)
+        #expect(store.sessions.map(\.id) == ["k"])
+    }
+
+    @Test func findsCursorsCLIInTheProcessList() {
+        let list = """
+          9286 ttys004  /Users/someone/.local/bin/agent --use-system-ca /Users/someone/.local/share/cursor-agent/versions/1/index.js
+          9300 ttys005  /usr/local/bin/agent --something-else
+          9301 ttys006  claude --resume
+        """
+        let found = TerminalLocator.parseProcessList(list, agents: ["cursor", Agent.claudeCode])
+        #expect(found.map(\.agent) == ["cursor", Agent.claudeCode])
+        #expect(TerminalLocator.parseProcessList(list).map(\.pid) == [9301])
     }
 
     @Test func namesKnownAgentsAndKeepsOthersAsWritten() {
