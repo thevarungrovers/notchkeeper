@@ -123,6 +123,27 @@ Claude Code sends no hook when you interrupt a turn with Esc, so such a
 session would stay "working" forever. Instead, the app shows a working
 session with no activity for 10 minutes (adjustable in Settings) as idle.
 
+## Codex and Cursor
+
+The same hook script reports for them, with the agent's name as its second
+argument. Each keeps its hooks in its own file, backed up before every
+change like Claude Code's:
+
+| Agent | Hooks file | Hook event → state |
+|---|---|---|
+| Codex | `~/.codex/hooks.json` | `UserPromptSubmit` → `working` (new turn), `PostToolUse` → `working`, `PermissionRequest` → `needs_you`, `Stop` → `done`, `SessionEnd` → removed |
+| Cursor | `~/.cursor/hooks.json` | `beforeSubmitPrompt` → `working` (new turn), `postToolUse` → `working`, `stop` → `done`, or `error` when its status says so, `sessionEnd` → removed |
+
+- **Codex** runs a new or changed hook only once you trust it: after
+  connecting or updating, type `/hooks` in Codex and trust Notchkeeper's.
+  Notchkeeper doesn't touch Codex's `notify` setting.
+- **Cursor** has no hook for "waiting for your approval", so its sessions
+  never turn amber. Before a prompt is sent, Cursor waits for a reply; the
+  script answers `{"continue":true}` and never holds anything up. A chat in
+  the editor has no terminal, so clicking its row brings Cursor forward.
+- The checks that remove a session whose process has quit apply only to
+  Claude Code; Codex and Cursor sessions go when they end, or after 12 hours.
+
 ## More than one screen
 
 With a second monitor connected, the Notch tab in Settings shows **Show on**:
@@ -205,8 +226,11 @@ without an entitlement Apple grants only to signed apps.
    Claude Code sessions that are already running; sessions load hooks when
    they start.
 
-   After updating Notchkeeper, Settings shows **Update Connection** if the
-   hooks changed. **Disconnect** removes everything Connect added.
+   After updating Notchkeeper, Settings shows **Update** if the hooks
+   changed. **Disconnect** removes everything Connect added.
+
+   **Codex and Cursor** connect the same way, from their own cards on the
+   Agents tab. See [Codex and Cursor](#codex-and-cursor).
 
 3. **Try it**: start a Claude Code session and give it a prompt. A blue dot
    should appear in the notch ear. You can also fake a session by hand:
