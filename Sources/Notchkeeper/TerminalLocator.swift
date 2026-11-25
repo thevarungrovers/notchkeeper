@@ -9,6 +9,8 @@ enum TerminalLocator {
         /// The device name without /dev/, such as "ttys003".
         let tty: String
         let arguments: String
+        /// Which agent it runs: Claude Code, or Cursor's CLI.
+        var agent = Agent.claudeCode
     }
 
     /// The terminal device of the Claude Code process running this session:
@@ -43,22 +45,31 @@ enum TerminalLocator {
 
     /// Running Claude Code processes. With `withTerminalOnly`, only those in a
     /// terminal tab; otherwise also background runs such as `claude -p`.
-    static func claudeProcesses(withTerminalOnly: Bool = true) -> [ClaudeProcess] {
+    static func claudeProcesses(withTerminalOnly: Bool = true,
+                                agents: Set<String> = [Agent.claudeCode]) -> [ClaudeProcess] {
         guard let output = output("/bin/ps", ["-axww", "-o", "pid=,tty=,args="]) else { return [] }
-        return parseProcessList(output, withTerminalOnly: withTerminalOnly)
+        return parseProcessList(output, withTerminalOnly: withTerminalOnly, agents: agents)
     }
 
-    /// Lines of `ps -o pid=,tty=,args=`, keeping Claude Code processes.
-    static func parseProcessList(_ text: String, withTerminalOnly: Bool = true) -> [ClaudeProcess] {
+    /// Lines of `ps -o pid=,tty=,args=`, keeping the agents asked for: Claude
+    /// Code's `claude`, and Cursor's CLI, which runs as `agent …/cursor-agent/…`.
+    static func parseProcessList(_ text: String, withTerminalOnly: Bool = true,
+                                 agents: Set<String> = [Agent.claudeCode]) -> [ClaudeProcess] {
         text.split(separator: "\n").compactMap { line in
             let fields = line.split(separator: " ", maxSplits: 2, omittingEmptySubsequences: true)
             guard fields.count == 3, let pid = Int32(fields[0]) else { return nil }
             let tty = String(fields[1])
             let arguments = fields[2].trimmingCharacters(in: .whitespaces)
             let command = arguments.split(separator: " ").first.map(String.init) ?? ""
-            guard (command as NSString).lastPathComponent == "claude" else { return nil }
+            let agent: String
+            switch (command as NSString).lastPathComponent {
+            case "claude": agent = Agent.claudeCode
+            case "agent" where arguments.contains("cursor-agent"): agent = "cursor"
+            default: return nil
+            }
+            guard agents.contains(agent) else { return nil }
             if withTerminalOnly, !(tty != "??" && tty.hasPrefix("tty")) { return nil }
-            return ClaudeProcess(pid: pid, tty: tty, arguments: arguments)
+            return ClaudeProcess(pid: pid, tty: tty, arguments: arguments, agent: agent)
         }
     }
 

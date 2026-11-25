@@ -48,6 +48,8 @@ struct Session: Identifiable, Equatable {
     var fromCurrentHook = false
     /// When the status file last changed.
     var modified = Date.distantPast
+    /// Which coding agent the session belongs to; see `Agent`.
+    var agent = Agent.claudeCode
 }
 
 /// Watches the status directory where agent hooks drop one JSON file per session.
@@ -65,8 +67,11 @@ final class StatusStore: ObservableObject {
 
     /// Lists running Claude Code processes and reads their folders; replaceable for tests.
     var listClaudeProcesses: () -> [TerminalLocator.ClaudeProcess] = {
-        TerminalLocator.claudeProcesses(withTerminalOnly: false)
+        TerminalLocator.claudeProcesses(withTerminalOnly: false, agents: StatusStore.checkedAgents)
     }
+    /// Agents whose quit sessions can be found: Claude Code, and Cursor's CLI,
+    /// which sends nothing when quit with Ctrl-C.
+    static let checkedAgents: Set<String> = [Agent.claudeCode, "cursor"]
     var processDirectory: (Int32) -> String? = TerminalLocator.currentDirectory(of:)
 
     let directory: URL
@@ -85,6 +90,11 @@ final class StatusStore: ObservableObject {
     /// ...and only if its status file is at least this old, so a session that's
     /// just starting is never caught before its process shows up.
     static let minimumQuietTime: TimeInterval = 60
+    /// Cursor tells when it's about to use a tool and when the tool is done,
+    /// not when it asks you first. Such a "pending" wait counts only once the
+    /// tool hasn't finished for this long, so quick allowed tools never show
+    /// it; a long one that needed no approval does.
+    static let pendingGrace: TimeInterval = 2
 
     init(directory: URL = FileManager.default.homeDirectoryForCurrentUser
         .appendingPathComponent(".notchkeeper/status", isDirectory: true)) {
@@ -132,19 +142,26 @@ final class StatusStore: ObservableObject {
         if removed { refresh() }
     }
 
-    /// Sessions that can be checked and have no running Claude Code process:
-    /// none started with the session's ID, and none in the session's folder.
+    /// Sessions that can be checked and have no running process of their
+    /// agent: none started with the session's ID, none on the session's
+    /// terminal (Cursor), and none in the session's folder.
     static func sessionsWithoutProcess(
         _ sessions: [Session],
         processes: [(TerminalLocator.ClaudeProcess, String?)],
         now: Date
     ) -> [String] {
-        let folders = Set(processes.compactMap { $0.1.map(standardized) })
         return sessions.filter { session in
-            guard session.fromCurrentHook, now.timeIntervalSince(session.modified) >= minimumQuietTime else {
+            // A Cursor chat in the editor has no terminal, and no process of its own.
+            guard session.fromCurrentHook, checkedAgents.contains(session.agent),
+                  session.agent == Agent.claudeCode || !session.tty.isEmpty,
+                  now.timeIntervalSince(session.modified) >= minimumQuietTime
+            else {
                 return false
             }
-            if processes.contains(where: { $0.0.arguments.contains(session.id) }) { return false }
+            let own = processes.filter { $0.0.agent == session.agent }
+            if own.contains(where: { $0.0.arguments.contains(session.id) }) { return false }
+            if !session.tty.isEmpty, own.contains(where: { "/dev/" + $0.0.tty == session.tty }) { return false }
+            let folders = Set(own.compactMap { $0.1.map(standardized) })
             if !session.cwd.isEmpty, folders.contains(standardized(session.cwd)) { return false }
             return true
         }.map(\.id)
@@ -189,6 +206,8 @@ final class StatusStore: ObservableObject {
         var tty: String?
         var cmux_workspace: String?
         var cmux_surface: String?
+        var agent: String?
+        var pending: Bool?
     }
 
     func refresh() {
@@ -219,6 +238,10 @@ final class StatusStore: ObservableObject {
             if state == .working && now.timeIntervalSince(ts) > idleAfter {
                 state = .idle
             }
+            // The file's own time is precise; ts is whole seconds.
+            if state == .needsYou, file.pending == true, now.timeIntervalSince(modified) < Self.pendingGrace {
+                state = .working
+            }
 
             let cwd = file.cwd ?? ""
             let project = file.project.flatMap { $0.isEmpty ? nil : $0 }
@@ -238,7 +261,8 @@ final class StatusStore: ObservableObject {
                 cmuxSurface: file.cmux_surface ?? "",
                 hasNoTerminal: file.tty?.isEmpty ?? false,
                 fromCurrentHook: file.tty != nil,
-                modified: modified
+                modified: modified,
+                agent: Agent.id(from: file.agent)
             ))
         }
 

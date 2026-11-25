@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "hooks": {
+    "beforeSubmitPrompt": [
+      {
+        "command": "$HOME/.notchkeeper/hooks/notchkeeper-status.sh prompt cursor"
+      }
+    ],
+    "preToolUse": [
+      {
+        "command": "$HOME/.notchkeeper/hooks/notchkeeper-status.sh ask cursor"
+      }
+    ],
+    "postToolUse": [
+      {
+        "command": "$HOME/.notchkeeper/hooks/notchkeeper-status.sh working cursor"
+      }
+    ],
+    "postToolUseFailure": [
+      {
+        "command": "$HOME/.notchkeeper/hooks/notchkeeper-status.sh working cursor"
+      }
+    ],
+    "stop": [
+      {
+        "command": "$HOME/.notchkeeper/hooks/notchkeeper-status.sh stop cursor"
+      }
+    ],
+    "sessionEnd": [
+      {
+        "command": "$HOME/.notchkeeper/hooks/notchkeeper-status.sh clear cursor"
+      }
+    ]
+  }
+}

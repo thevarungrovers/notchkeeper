@@ -4,10 +4,10 @@ import SwiftUI
 final class SettingsWindowController {
     private let window: NSWindow
     private let tabs: SettingsTabController
-    private let connector: ClaudeCodeConnector
+    private let connectors: [AgentConnector]
 
     init(store: StatusStore, updater: UpdateChecker) {
-        let connector = ClaudeCodeConnector()
+        let connectors = AgentConnector.Integration.all.map { AgentConnector($0) }
         let tabs = SettingsTabController()
         tabs.tabStyle = .toolbar
         Self.add("General", symbol: "gearshape", to: tabs,
@@ -15,17 +15,17 @@ final class SettingsWindowController {
         Self.add("Notch", symbol: "macbook", to: tabs, NotchTab(settings: .shared, store: store))
         Self.add("Alerts", symbol: "bell", to: tabs, AlertsTab(settings: .shared))
         Self.add("Sessions", symbol: "list.bullet", to: tabs, SessionsTab(settings: .shared, store: store))
-        Self.add("Agents", symbol: "terminal", to: tabs, AgentsTab(connector: connector))
+        Self.add("Agents", symbol: "terminal", to: tabs, AgentsTab(connectors: connectors))
         window = NSWindow(contentViewController: tabs)
         window.styleMask = [.titled, .closable, .miniaturizable]
         window.toolbarStyle = .preference
         window.isReleasedWhenClosed = false
         window.center()
         self.tabs = tabs
-        self.connector = connector
+        self.connectors = connectors
 
         tabs.onSelect = { [weak self] index in
-            if index == SettingsTabController.agentsIndex { connector.check() }
+            if index == SettingsTabController.agentsIndex { connectors.forEach { $0.check() } }
             self?.updatePillPreview()
         }
         NotificationCenter.default.addObserver(
@@ -77,10 +77,10 @@ final class SettingsWindowController {
     }
 
     func show() {
-        connector.check()
+        connectors.forEach { $0.check() }
         AppSettings.shared.refreshLoginItem()
-        // Until Claude Code is connected, there's nothing to show anywhere else.
-        if connector.status == .notConnected {
+        // Until an agent is connected, there's nothing to show anywhere else.
+        if connectors.allSatisfy({ $0.status == .notConnected }) {
             tabs.selectedTabViewItemIndex = SettingsTabController.agentsIndex
         }
         tabs.fitWindow(animated: false)

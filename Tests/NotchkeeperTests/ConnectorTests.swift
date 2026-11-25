@@ -11,7 +11,7 @@ import Testing
     var settingsFile: URL { home.path(".claude/settings.json") }
     var installedScript: URL { home.path(".notchkeeper/hooks/notchkeeper-status.sh") }
 
-    func connector() -> ClaudeCodeConnector { ClaudeCodeConnector(home: home.url, resources: resources) }
+    func connector() -> AgentConnector { AgentConnector(.claudeCode, home: home.url, resources: resources) }
 
     func settings() -> [String: Any] { readJSON(settingsFile) ?? [:] }
 
@@ -168,7 +168,7 @@ import Testing
     """
 
     @Test func connectKeepsKeyOrderAndLayout() throws {
-        try #require(ClaudeCodeConnector.findJQ() != nil, "jq is needed for this test")
+        try #require(AgentConnector.findJQ() != nil, "jq is needed for this test")
         home.write(".claude/settings.json", userFile)
         connector().connect()
         let text = try String(contentsOf: settingsFile, encoding: .utf8)
@@ -183,7 +183,7 @@ import Testing
     }
 
     @Test func connectThenDisconnectGivesBackTheSameFile() throws {
-        try #require(ClaudeCodeConnector.findJQ() != nil, "jq is needed for this test")
+        try #require(AgentConnector.findJQ() != nil, "jq is needed for this test")
         home.write(".claude/settings.json", userFile)
         let c = connector()
         c.connect()
@@ -192,7 +192,7 @@ import Testing
     }
 
     @Test func connectingAgainLeavesTheFileUnchanged() throws {
-        try #require(ClaudeCodeConnector.findJQ() != nil, "jq is needed for this test")
+        try #require(AgentConnector.findJQ() != nil, "jq is needed for this test")
         home.write(".claude/settings.json", userFile)
         let c = connector()
         c.connect()
@@ -203,7 +203,7 @@ import Testing
 
     @Test func worksWithoutJQ() {
         home.write(".claude/settings.json", userFile)
-        let c = ClaudeCodeConnector(home: home.url, resources: resources, jq: nil)
+        let c = AgentConnector(.claudeCode, home: home.url, resources: resources, jq: nil)
         c.connect()
         #expect(c.status == .connected)
         #expect(ourHandlerCount() == snippetEventCount)
@@ -213,11 +213,75 @@ import Testing
     }
 
     @Test func isUnavailableOutsideTheAppBundle() {
-        let c = ClaudeCodeConnector(home: home.url, resources: nil)
+        let c = AgentConnector(.claudeCode, home: home.url, resources: nil)
         c.check()
         guard case .unavailable = c.status else {
             Issue.record("expected unavailable, got \(c.status)")
             return
         }
+    }
+}
+
+/// Codex and Cursor, which keep their hooks in their own files.
+@Suite struct OtherAgentConnectorTests {
+    let home = TempDir()
+    let resources = repoRoot.appendingPathComponent("hooks")
+    var script: URL { home.path(".notchkeeper/hooks/notchkeeper-status.sh") }
+
+    func connector(_ integration: AgentConnector.Integration, jq: String? = AgentConnector.findJQ()) -> AgentConnector {
+        AgentConnector(integration, home: home.url, resources: resources, jq: jq)
+    }
+
+    @Test(arguments: [true, false])
+    func codexGetsGroupedHooksWithTheFullScriptPath(withJQ: Bool) {
+        let c = connector(.codex, jq: withJQ ? AgentConnector.findJQ() : nil)
+        c.connect()
+        #expect(c.status == .connected)
+        let hooks = readJSON(home.path(".codex/hooks.json"))?["hooks"] as? [String: [[String: Any]]] ?? [:]
+        let command = (hooks["Stop"]?.first?["hooks"] as? [[String: Any]])?.first?["command"] as? String
+        #expect(command == "\(home.url.path)/.notchkeeper/hooks/notchkeeper-status.sh done codex")
+        #expect(Set(hooks.keys) == ["UserPromptSubmit", "PostToolUse", "PermissionRequest", "Stop", "SessionEnd"])
+    }
+
+    @Test(arguments: [true, false])
+    func cursorGetsFlatHooksAVersionAndKeepsTheUsersOwn(withJQ: Bool) {
+        home.write(".cursor/hooks.json", #"{"version": 1, "hooks": {"stop": [{"command": "./hooks/mine.sh"}]}}"#)
+        let c = connector(.cursor, jq: withJQ ? AgentConnector.findJQ() : nil)
+        c.connect()
+        #expect(c.status == .connected)
+        var json = readJSON(home.path(".cursor/hooks.json")) ?? [:]
+        #expect(json["version"] as? Int == 1)
+        var stop = (json["hooks"] as? [String: [[String: Any]]])?["stop"]?.compactMap { $0["command"] as? String }
+        #expect(stop == ["./hooks/mine.sh", "\(home.url.path)/.notchkeeper/hooks/notchkeeper-status.sh stop cursor"])
+
+        c.disconnect()
+        #expect(c.status == .notConnected)
+        json = readJSON(home.path(".cursor/hooks.json")) ?? [:]
+        stop = (json["hooks"] as? [String: [[String: Any]]])?["stop"]?.compactMap { $0["command"] as? String }
+        #expect(stop == ["./hooks/mine.sh"])
+    }
+
+    @Test func aNewCursorFileGetsItsVersion() {
+        connector(.cursor).connect()
+        #expect(readJSON(home.path(".cursor/hooks.json"))?["version"] as? Int == 1)
+    }
+
+    @Test func theSharedScriptStaysWhileAnotherAgentUsesIt() {
+        let claude = connector(.claudeCode)
+        let cursor = connector(.cursor)
+        claude.connect()
+        cursor.connect()
+        cursor.disconnect()
+        #expect(FileManager.default.fileExists(atPath: script.path))
+        #expect(claude.status == .connected)
+        claude.disconnect()
+        #expect(!FileManager.default.fileExists(atPath: script.path))
+    }
+
+    @Test func eachAgentIsCheckedOnItsOwn() {
+        connector(.codex).connect()
+        let cursor = connector(.cursor)
+        cursor.check()
+        #expect(cursor.status == .notConnected)
     }
 }

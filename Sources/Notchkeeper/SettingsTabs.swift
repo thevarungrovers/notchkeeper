@@ -413,105 +413,90 @@ struct SessionsTab: View {
 // MARK: Agents
 
 struct AgentsTab: View {
-    @ObservedObject var connector: ClaudeCodeConnector
+    let connectors: [AgentConnector]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            if connector.status == .notConnected {
-                connectCard
-            } else {
-                claudeCodeCard
+        VStack(alignment: .leading, spacing: 12) {
+            ForEach(connectors.indices, id: \.self) { index in
+                AgentCard(connector: connectors[index])
             }
-
-            if connector.jqMissing {
-                HStack(alignment: .top, spacing: 10) {
-                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(NotchStyle.needsYou)
-                    Text("The hook script needs jq, which isn't installed. Install it with: brew install jq")
-                        .font(.system(size: 12))
-                        .textSelection(.enabled)
-                    Spacer(minLength: 0)
-                }
-                .padding(12)
-                .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(NotchStyle.needsYou.opacity(0.12)))
-            }
-
-            if let result = connector.lastResult {
-                Text(result.text)
-                    .font(.system(size: 12))
-                    .foregroundStyle(result.ok ? Color.secondary : NotchStyle.error)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .textSelection(.enabled)
-                    .padding(.horizontal, 2)
-            }
+            if let first = connectors.first { JQWarning(connector: first) }
         }
     }
+}
 
-    /// First run: one clear thing to do.
-    private var connectCard: some View {
-        SettingsGroup {
-            VStack(spacing: 10) {
-                Image(systemName: "terminal")
-                    .font(.system(size: 30, weight: .light))
-                    .foregroundStyle(Color.accentColor)
-                Text("Connect Claude Code").font(.system(size: 17, weight: .semibold))
-                Text("Adds Notchkeeper's hooks so your sessions show in the notch. Your other settings stay as they are, and the file is backed up first.")
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-                    .frame(maxWidth: 400)
-                    .fixedSize(horizontal: false, vertical: true)
-                Button("Connect") { connector.connect() }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
-                    .padding(.top, 4)
-                Text("Restart running sessions afterwards.")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 24)
-            .padding(.horizontal, 20)
-        }
-    }
+/// One agent: its icon and name, whether it's connected, and the buttons.
+private struct AgentCard: View {
+    @ObservedObject var connector: AgentConnector
 
-    private var claudeCodeCard: some View {
+    private var integration: AgentConnector.Integration { connector.integration }
+
+    var body: some View {
         SettingsGroup {
             SettingsRow {
-                Image(systemName: statusIcon.name)
-                    .font(.system(size: 20))
-                    .foregroundStyle(statusIcon.color)
+                icon
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Claude Code").font(.system(size: 13, weight: .semibold))
+                    Text(integration.name).font(.system(size: 13, weight: .semibold))
                     Text(statusDetail)
                         .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(statusColor)
                         .fixedSize(horizontal: false, vertical: true)
+                    if let note {
+                        Text(note)
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
                 Spacer()
-                if case .needsUpdate = connector.status {
-                    Button("Update Connection") { connector.connect() }
-                        .buttonStyle(.borderedProminent)
-                }
-                if connector.status != .notConnected, !isUnavailable {
-                    Button("Disconnect") { connector.disconnect() }
-                }
+                buttons
             }
             .padding(.vertical, 4)
+            // Only failures are worth a line; the status above says the rest.
+            if let result = connector.lastResult, !result.ok {
+                RowDivider()
+                Text(result.text)
+                    .font(.system(size: 12))
+                    .foregroundStyle(NotchStyle.error)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .textSelection(.enabled)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+            }
         }
     }
 
-    private var isUnavailable: Bool {
-        if case .unavailable = connector.status { return true }
-        return false
+    @ViewBuilder private var icon: some View {
+        if let image = Agent.appIcon(integration.agent) {
+            Image(nsImage: image).resizable().interpolation(.high).frame(width: 30, height: 30)
+        } else {
+            Image(systemName: "terminal")
+                .font(.system(size: 18, weight: .light))
+                .foregroundStyle(.secondary)
+                .frame(width: 30, height: 30)
+        }
     }
 
-    private var statusIcon: (name: String, color: Color) {
+    @ViewBuilder private var buttons: some View {
         switch connector.status {
-        case .connected: return ("checkmark.circle.fill", NotchStyle.done)
-        case .needsUpdate: return ("arrow.triangle.2.circlepath.circle.fill", NotchStyle.needsYou)
-        case .notConnected: return ("circle.dashed", Color.secondary)
-        case .unavailable: return ("exclamationmark.triangle.fill", NotchStyle.needsYou)
+        case .notConnected:
+            Button("Connect") { connector.connect() }.buttonStyle(.borderedProminent)
+        case .needsUpdate:
+            Button("Update") { connector.connect() }.buttonStyle(.borderedProminent)
+            Button("Disconnect") { connector.disconnect() }
+        case .connected:
+            Button("Disconnect") { connector.disconnect() }
+        case .unavailable:
+            EmptyView()
+        }
+    }
+
+    /// What each agent can't do, or needs from you.
+    private var note: String? {
+        switch integration.agent {
+        case "codex": return "Codex runs new hooks only after you trust them with /hooks."
+        case "cursor": return "Cursor doesn't say when it asks you, so a tool still going after 2 seconds counts as waiting, even a long command that needed no approval."
+        default: return nil
         }
     }
 
@@ -521,6 +506,33 @@ struct AgentsTab: View {
         case .needsUpdate(let reason): return reason + ". Update to get the latest hooks."
         case .notConnected: return "Not connected"
         case .unavailable(let reason): return reason
+        }
+    }
+
+    private var statusColor: Color {
+        switch connector.status {
+        case .connected: return NotchStyle.done
+        case .needsUpdate, .unavailable: return NotchStyle.needsYou
+        case .notConnected: return .secondary
+        }
+    }
+}
+
+private struct JQWarning: View {
+    @ObservedObject var connector: AgentConnector
+
+    var body: some View {
+        if connector.jqMissing {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(NotchStyle.needsYou)
+                Text("The hook script needs jq, which isn't installed. Install it with: brew install jq")
+                    .font(.system(size: 12))
+                    .textSelection(.enabled)
+                Spacer(minLength: 0)
+            }
+            .padding(12)
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(NotchStyle.needsYou.opacity(0.12)))
         }
     }
 }

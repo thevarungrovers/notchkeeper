@@ -1,9 +1,45 @@
 import Foundation
 
-/// Installs, updates and removes the Claude Code side: the hook script in
-/// ~/.notchkeeper/hooks and the hook entries in ~/.claude/settings.json.
-/// The script and the hook list ship inside the app (copied there by build.sh).
-final class ClaudeCodeConnector: ObservableObject {
+/// Installs, updates and removes one agent's side: the hook script in
+/// ~/.notchkeeper/hooks, shared by every agent, and the agent's hook entries
+/// in its own config file. The script and the hook lists ship inside the app
+/// (copied there by build.sh).
+final class AgentConnector: ObservableObject {
+    /// Where an agent keeps its hooks, and how it lists them.
+    struct Integration {
+        let agent: String
+        /// The agent's hooks file, relative to the home folder.
+        let configPath: String
+        let snippetName: String
+        /// Cursor lists commands straight under each event; Claude Code and
+        /// Codex wrap them in groups with a "hooks" array.
+        let flat: Bool
+        /// Writes the script's full path in place of $HOME, for agents that
+        /// may not run hook commands through a shell.
+        let expandsHome: Bool
+        /// What to do after connecting, shown under the buttons.
+        let afterConnecting: String
+
+        var name: String { Agent.name(agent) }
+
+        static let claudeCode = Integration(
+            agent: Agent.claudeCode, configPath: ".claude/settings.json", snippetName: "settings-snippet.json",
+            flat: false, expandsHome: false,
+            afterConnecting: "Restart any running Claude Code sessions to start seeing them."
+        )
+        static let codex = Integration(
+            agent: "codex", configPath: ".codex/hooks.json", snippetName: "codex-hooks.json",
+            flat: false, expandsHome: true,
+            afterConnecting: "In Codex, type /hooks and trust Notchkeeper's hooks; Codex runs new hooks only once trusted. Then restart running sessions."
+        )
+        static let cursor = Integration(
+            agent: "cursor", configPath: ".cursor/hooks.json", snippetName: "cursor-hooks.json",
+            flat: true, expandsHome: true,
+            afterConnecting: "Cursor picks up the hooks on its own; new chats report from now on."
+        )
+        static let all = [claudeCode, codex, cursor]
+    }
+
     enum Status: Equatable {
         case connected
         case needsUpdate(String)
@@ -18,6 +54,7 @@ final class ClaudeCodeConnector: ObservableObject {
 
     static let scriptName = "notchkeeper-status.sh"
 
+    let integration: Integration
     private let fm = FileManager.default
     private let home: URL
     private let resources: URL?
@@ -25,33 +62,41 @@ final class ClaudeCodeConnector: ObservableObject {
     private let jq: String?
 
     init(
+        _ integration: Integration,
         home: URL = FileManager.default.homeDirectoryForCurrentUser,
         resources: URL? = Bundle.main.resourceURL,
-        jq: String? = ClaudeCodeConnector.findJQ()
+        jq: String? = AgentConnector.findJQ()
     ) {
+        self.integration = integration
         self.home = home
         self.resources = resources
         self.jq = jq
     }
 
     private var installedScript: URL { home.appendingPathComponent(".notchkeeper/hooks/\(Self.scriptName)") }
-    private var settingsFile: URL { home.appendingPathComponent(".claude/settings.json") }
+    private var settingsFile: URL { home.appendingPathComponent(integration.configPath) }
     private var bundledScript: URL? { existing(resources?.appendingPathComponent(Self.scriptName)) }
-    private var bundledSnippet: URL? { existing(resources?.appendingPathComponent("settings-snippet.json")) }
+    private var bundledSnippet: URL? { existing(resources?.appendingPathComponent(integration.snippetName)) }
 
     private func existing(_ url: URL?) -> URL? {
         guard let url, fm.fileExists(atPath: url.path) else { return nil }
         return url
     }
 
+    /// The bundled hook list, with $HOME written out where the agent needs it.
+    private func snippetData() -> Data? {
+        guard let url = bundledSnippet, var text = try? String(contentsOf: url, encoding: .utf8) else { return nil }
+        if integration.expandsHome { text = text.replacingOccurrences(of: "$HOME", with: home.path) }
+        return text.data(using: .utf8)
+    }
+
+    private func snippet() -> [String: Any]? {
+        snippetData().flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+    }
+
     /// The hook entries Notchkeeper needs, keyed by event name.
     private func snippetHooks() -> [String: [[String: Any]]]? {
-        guard
-            let url = bundledSnippet,
-            let data = try? Data(contentsOf: url),
-            let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
-        else { return nil }
-        return json["hooks"] as? [String: [[String: Any]]]
+        snippet()?["hooks"] as? [String: [[String: Any]]]
     }
 
     var requiredEvents: [String] { snippetHooks()?.keys.sorted() ?? [] }
@@ -73,15 +118,14 @@ final class ClaudeCodeConnector: ObservableObject {
         do {
             settings = try readSettings()
         } catch {
-            status = .unavailable("~/.claude/settings.json isn't valid JSON, so it was left alone.")
+            status = .unavailable("~/\(integration.configPath) isn't valid JSON, so it was left alone.")
             return
         }
         let hooks = settings["hooks"] as? [String: Any] ?? [:]
-        let missing = wanted.keys.sorted().filter { event in
-            !Self.groups(hooks[event]).contains { Self.handlers($0).contains(where: Self.isOurHandler) }
-        }
+        let missing = wanted.keys.sorted().filter { !Self.containsOurs(hooks[$0]) }
 
-        if !scriptInstalled && missing.count == wanted.count {
+        // The script is shared, so another agent may have installed it.
+        if missing.count == wanted.count {
             status = .notConnected
         } else if !missing.isEmpty {
             status = .needsUpdate("Missing hooks: \(missing.joined(separator: ", "))")
@@ -110,10 +154,11 @@ final class ClaudeCodeConnector: ObservableObject {
                     hooks[event] = Self.groups(hooks[event]) + groups
                 }
                 settings["hooks"] = hooks
+                if settings["version"] == nil, let version = snippet()?["version"] { settings["version"] = version }
                 try writeSettings(settings)
             }
 
-            var text = "Connected. Restart any running Claude Code sessions to start seeing them."
+            var text = "Connected. " + integration.afterConnecting
             if let backup { text += " Your previous settings were saved as \(backup)." }
             lastResult = (true, text)
         } catch {
@@ -131,7 +176,10 @@ final class ClaudeCodeConnector: ObservableObject {
                 if hooks.isEmpty { settings.removeValue(forKey: "hooks") } else { settings["hooks"] = hooks }
                 try writeSettings(settings)
             }
-            if fm.fileExists(atPath: installedScript.path) { try fm.removeItem(at: installedScript) }
+            // The script is shared; it goes once no agent's hooks use it.
+            if !scriptUsedByOtherAgents, fm.fileExists(atPath: installedScript.path) {
+                try fm.removeItem(at: installedScript)
+            }
 
             var text = "Disconnected. Running sessions keep reporting until they restart."
             if let backup { text += " Your previous settings were saved as \(backup)." }
@@ -142,7 +190,15 @@ final class ClaudeCodeConnector: ObservableObject {
         check()
     }
 
-    // MARK: settings.json
+    private var scriptUsedByOtherAgents: Bool {
+        Integration.all.contains { other in
+            other.agent != integration.agent
+                && (try? String(contentsOf: home.appendingPathComponent(other.configPath), encoding: .utf8))?
+                    .contains(Self.scriptName) == true
+        }
+    }
+
+    // MARK: The agent's hooks file
 
     private func readSettings() throws -> [String: Any] {
         guard fm.fileExists(atPath: settingsFile.path) else { return [:] }
@@ -158,7 +214,7 @@ final class ClaudeCodeConnector: ObservableObject {
     private func backUpSettings() throws -> String? {
         guard fm.fileExists(atPath: settingsFile.path) else { return nil }
         let stamp = Self.stampFormatter.string(from: Date())
-        let name = "settings.json.notchkeeper-backup-\(stamp)"
+        let name = "\(settingsFile.lastPathComponent).notchkeeper-backup-\(stamp)"
         let backup = settingsFile.deletingLastPathComponent().appendingPathComponent(name)
         if fm.fileExists(atPath: backup.path) { try fm.removeItem(at: backup) }
         try fm.copyItem(at: settingsFile, to: backup)
@@ -180,9 +236,11 @@ final class ClaudeCodeConnector: ObservableObject {
     /// false when jq isn't available, there's no file yet, or jq fails; the
     /// caller then writes the file itself.
     private func editWithJQ(_ program: String) -> Bool {
+        guard let jq, fm.fileExists(atPath: settingsFile.path), let snippetData = snippetData() else { return false }
+        let snippet = fm.temporaryDirectory.appendingPathComponent("notchkeeper-\(UUID().uuidString).json")
+        guard (try? snippetData.write(to: snippet)) != nil else { return false }
+        defer { try? fm.removeItem(at: snippet) }
         guard
-            let jq, fm.fileExists(atPath: settingsFile.path),
-            let snippet = bundledSnippet,
             let output = TerminalLocator.output(jq, [
                 "--indent", "2", "--slurpfile", "snippet", snippet.path, program, settingsFile.path,
             ]),
@@ -205,6 +263,7 @@ final class ClaudeCodeConnector: ObservableObject {
                     (.hooks | length) as $n
                     | .hooks |= map(select(ours | not))
                     | if $n > 0 and (.hooks | length) == 0 then empty else . end
+                elif type == "object" and ours then empty
                 else . end
             )
         else . end
@@ -217,6 +276,7 @@ final class ClaudeCodeConnector: ObservableObject {
     | .hooks = (reduce ($snippet[0].hooks | to_entries[]) as $e
         ($kept; .[$e.key] = ((.[$e.key] // []) + $e.value))
       | without_empty_events)
+    | if .version == null and $snippet[0].version != null then .version = $snippet[0].version else . end
     """
 
     static let jqDisconnect = jqStrip + """
@@ -244,6 +304,11 @@ final class ClaudeCodeConnector: ObservableObject {
         (handler["command"] as? String)?.contains(scriptName) == true
     }
 
+    /// Whether an event has a Notchkeeper command, in a group or listed directly.
+    private static func containsOurs(_ value: Any?) -> Bool {
+        groups(value).contains { isOurHandler($0) || handlers($0).contains(where: isOurHandler) }
+    }
+
     /// Removes Notchkeeper's handlers everywhere, keeping everything else the
     /// user has, and drops any group or event that ends up empty.
     private static func removingOurs(from hooks: [String: Any]) -> [String: Any] {
@@ -254,6 +319,7 @@ final class ClaudeCodeConnector: ObservableObject {
                 continue
             }
             let kept: [[String: Any]] = eventGroups.compactMap { group in
+                if isOurHandler(group) { return nil }
                 let all = handlers(group)
                 let remaining = all.filter { !isOurHandler($0) }
                 if remaining.count == all.count { return group }

@@ -264,3 +264,106 @@ import Testing
         #expect(Set(store.sessions.map(\.id)) == ["w", "n"])
     }
 }
+
+@Suite struct AgentFieldTests {
+    let folder = TempDir()
+    let now = Date().timeIntervalSince1970
+
+    func write(_ name: String, _ fields: [String: Any]) {
+        let data = try! JSONSerialization.data(withJSONObject: fields)
+        folder.write(name, String(data: data, encoding: .utf8)!)
+    }
+
+    @Test func readsTheAgentAndDefaultsToClaudeCode() {
+        write("a.json", ["state": "done", "cwd": "/tmp/a", "ts": now, "agent": " Codex "])
+        write("b.json", ["state": "done", "cwd": "/tmp/b", "ts": now - 1])
+        let store = StatusStore(directory: folder.url)
+        store.refresh()
+        #expect(store.sessions.map(\.agent) == ["codex", Agent.claudeCode])
+    }
+
+    @Test func otherAgentsAreNotCheckedForAClaudeProcess() throws {
+        write("c.json", ["state": "done", "cwd": "/tmp/c", "ts": now, "tty": "/dev/ttys001", "agent": "codex"])
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -600)],
+                                              ofItemAtPath: folder.path("c.json").path)
+        let store = StatusStore(directory: folder.url)
+        store.refresh()
+        store.removeQuitSessions(processes: [])
+        store.removeQuitSessions(processes: [])
+        #expect(store.sessions.map(\.id) == ["c"])
+    }
+
+    typealias Proc = TerminalLocator.ClaudeProcess
+
+    func cursorStore() throws -> StatusStore {
+        write("k.json", ["state": "needs_you", "cwd": "/tmp/k", "ts": now, "tty": "/dev/ttys004", "agent": "cursor"])
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -600)],
+                                              ofItemAtPath: folder.path("k.json").path)
+        let store = StatusStore(directory: folder.url)
+        store.refresh()
+        return store
+    }
+
+    @Test func aQuitCursorCLISessionIsRemoved() throws {
+        let store = try cursorStore()
+        // A Claude Code process on the same terminal doesn't count.
+        let others = [(Proc(pid: 1, tty: "ttys004", arguments: "claude"), String?.none)]
+        store.removeQuitSessions(processes: others)
+        store.removeQuitSessions(processes: others)
+        #expect(store.sessions.isEmpty)
+    }
+
+    @Test func aRunningCursorCLIOnTheSessionsTerminalKeepsIt() throws {
+        let store = try cursorStore()
+        let cursor = [(Proc(pid: 2, tty: "ttys004", arguments: "/x/agent /x/cursor-agent/index.js", agent: "cursor"),
+                       String?.none)]
+        store.removeQuitSessions(processes: cursor)
+        store.removeQuitSessions(processes: cursor)
+        #expect(store.sessions.map(\.id) == ["k"])
+    }
+
+    @Test func findsCursorsCLIInTheProcessList() {
+        let list = """
+          9286 ttys004  /Users/someone/.local/bin/agent --use-system-ca /Users/someone/.local/share/cursor-agent/versions/1/index.js
+          9300 ttys005  /usr/local/bin/agent --something-else
+          9301 ttys006  claude --resume
+        """
+        let found = TerminalLocator.parseProcessList(list, agents: ["cursor", Agent.claudeCode])
+        #expect(found.map(\.agent) == ["cursor", Agent.claudeCode])
+        #expect(TerminalLocator.parseProcessList(list).map(\.pid) == [9301])
+    }
+
+    @Test func namesKnownAgentsAndKeepsOthersAsWritten() {
+        #expect(Agent.name("codex") == "Codex")
+        #expect(Agent.name(Agent.claudeCode) == "Claude Code")
+        #expect(Agent.name("aider") == "aider")
+    }
+}
+
+@Suite struct PendingWaitTests {
+    let folder = TempDir()
+
+    func write(age: TimeInterval) throws {
+        let fields: [String: Any] = ["state": "needs_you", "pending": true, "cwd": "/tmp/p",
+                                     "ts": Date().timeIntervalSince1970 - age, "agent": "cursor"]
+        folder.write("s.json", String(data: try JSONSerialization.data(withJSONObject: fields), encoding: .utf8)!)
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -age)],
+                                              ofItemAtPath: folder.path("s.json").path)
+    }
+
+    func state() -> SessionState? {
+        let store = StatusStore(directory: folder.url)
+        store.refresh()
+        return store.sessions.first?.state
+    }
+
+    @Test func aFreshPendingWaitStillShowsWorking() throws {
+        try write(age: 0.5)
+        #expect(state() == .working)
+    }
+
+    @Test func aPendingWaitThatLastsNeedsYou() throws {
+        try write(age: StatusStore.pendingGrace + 1)
+        #expect(state() == .needsYou)
+    }
+}

@@ -56,13 +56,19 @@ script that writes one JSON file per session to `~/.notchkeeper/status/`:
   "title": "optional session name, shown as the row's bold line",
   "message": "optional message shown when waiting",
   "ts": 1700000000,
-  "started": 1700000000
+  "started": 1700000000,
+  "agent": "claude-code"
 }
 ```
 
 `ts` is the latest activity, in Unix seconds. `started` is when the current
 turn began, used to show how long a working session has been running; it's
-optional and defaults to `ts`.
+optional and defaults to `ts`. `agent` names the coding agent: `claude-code`
+(the default when it's missing), `codex`, `cursor`, or any other name. Once
+sessions from more than one agent are listed, each row shows which: the icon
+of that agent's app when it's installed on your Mac (Claude for Claude Code,
+ChatGPT or Codex for Codex, Cursor for Cursor), otherwise its name.
+Notchkeeper ships no logos; the icons come from the apps you have.
 
 The hook also records where the session runs, so clicking its row can jump
 back to it: `terminal_app` (the app's bundle identifier), `tty` (the terminal
@@ -116,6 +122,37 @@ folder instead.
 Claude Code sends no hook when you interrupt a turn with Esc, so such a
 session would stay "working" forever. Instead, the app shows a working
 session with no activity for 10 minutes (adjustable in Settings) as idle.
+
+## Codex and Cursor
+
+The same hook script reports for them, with the agent's name as its second
+argument. Each keeps its hooks in its own file, backed up before every
+change like Claude Code's:
+
+| Agent | Hooks file | Hook event → state |
+|---|---|---|
+| Codex | `~/.codex/hooks.json` | `UserPromptSubmit` → `working` (new turn), `PostToolUse` → `working`, `PermissionRequest` → `needs_you`, `Stop` → `done`, `SessionEnd` → removed |
+| Cursor | `~/.cursor/hooks.json` | `beforeSubmitPrompt` → `working` (new turn), `preToolUse` → `needs_you` once it has waited 2 seconds, `postToolUse` and `postToolUseFailure` → `working`, `stop` → `done`, or `error` when its status says so, `sessionEnd` → removed |
+
+- **Codex** runs a new or changed hook only once you trust it: after
+  connecting or updating, type `/hooks` in Codex and trust Notchkeeper's.
+  Notchkeeper doesn't touch Codex's `notify` setting.
+- **Cursor** has no hook for "waiting for your approval", only one for "about
+  to use a tool" and "done with it". So a tool that hasn't finished 2
+  seconds after that turns the session amber: the status file says
+  `"pending": true`, and the app shows it as working until then. Quick
+  allow-listed tools never show it, but a long command that needed no
+  approval (a test run, a build) turns amber and plays the "needs you"
+  sound too; Cursor has no hook that would tell the two apart. Cursor waits for a reply to both hooks; the script
+  answers `{"continue":true}` and `{}`, which leave every decision to Cursor
+  and to you. With `cursor-agent -p`, Cursor sends no prompt or stop hooks,
+  so such runs show as working until they end. A chat in the editor has no
+  terminal, so clicking its row brings Cursor forward.
+- The check that removes a session whose process has quit covers Claude Code
+  and Cursor's CLI, which sends nothing when quit with Ctrl-C; a Cursor
+  session counts as running while a `cursor-agent` process is on its
+  terminal. Codex sessions and Cursor editor chats go when they end, or
+  after 12 hours.
 
 ## More than one screen
 
@@ -199,8 +236,11 @@ without an entitlement Apple grants only to signed apps.
    Claude Code sessions that are already running; sessions load hooks when
    they start.
 
-   After updating Notchkeeper, Settings shows **Update Connection** if the
-   hooks changed. **Disconnect** removes everything Connect added.
+   After updating Notchkeeper, Settings shows **Update** if the hooks
+   changed. **Disconnect** removes everything Connect added.
+
+   **Codex and Cursor** connect the same way, from their own cards on the
+   Agents tab. See [Codex and Cursor](#codex-and-cursor).
 
 3. **Try it**: start a Claude Code session and give it a prompt. A blue dot
    should appear in the notch ear. You can also fake a session by hand:
