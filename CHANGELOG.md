@@ -3,6 +3,11 @@
 Notchkeeper uses [semantic versioning](https://semver.org): the middle number
 goes up for new features, the last number for fixes.
 
+## 0.17.1
+
+- An agent's badge is its app's icon, or, when that app isn't installed,
+  its short name (Claude, Codex, Cursor) instead of the full one.
+
 ## 0.17.0
 
 - **Codex and Cursor**: Settings → Agents has a card per agent (Claude
