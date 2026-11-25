@@ -350,7 +350,7 @@ private struct MoreHint: View {
 }
 
 /// Which agent a session belongs to: the icon of that agent's app when it's
-/// installed on this Mac, else the agent's symbol, else its name.
+/// installed on this Mac, otherwise its name.
 private struct AgentBadge: View {
     let agent: String
 
@@ -362,12 +362,6 @@ private struct AgentBadge: View {
                     .resizable()
                     .interpolation(.high)
                     .frame(width: 15, height: 15)
-            case .symbol(let name):
-                Image(systemName: name)
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundColor(.white.opacity(0.75))
-                    .frame(width: 15, height: 15)
-                    .background(RoundedRectangle(cornerRadius: 3).fill(Color.white.opacity(0.14)))
             case .label(let name):
                 Text(name)
                     .font(.system(size: 9, weight: .semibold))

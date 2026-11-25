@@ -340,11 +340,10 @@ import Testing
         #expect(Agent.name("aider") == "aider")
     }
 
-    @Test func badgePrefersTheAppIconThenTheSymbolThenTheName() {
+    @Test func badgeIsTheAppIconElseTheShortName() {
         let icon = NSImage(size: NSSize(width: 1, height: 1))
         #expect(Agent.badge("codex", appIcon: { _ in icon }) == .appIcon(icon))
-        #expect(Agent.badge("codex", appIcon: { _ in nil }) == .symbol("curlybraces"))
-        #expect(Agent.badge(Agent.claudeCode, appIcon: { _ in nil }) == .symbol("asterisk"))
+        #expect(Agent.badge(Agent.claudeCode, appIcon: { _ in nil }) == .label("Claude"))
         #expect(Agent.badge("aider", appIcon: { _ in nil }) == .label("aider"))
     }
 }

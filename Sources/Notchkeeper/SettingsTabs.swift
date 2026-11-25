@@ -470,11 +470,6 @@ private struct AgentCard: View {
         switch Agent.badge(integration.agent) {
         case .appIcon(let image):
             Image(nsImage: image).resizable().interpolation(.high).frame(width: 30, height: 30)
-        case .symbol(let name):
-            Image(systemName: name)
-                .font(.system(size: 18, weight: .light))
-                .foregroundStyle(.secondary)
-                .frame(width: 30, height: 30)
         case .label:
             Image(systemName: "terminal")
                 .font(.system(size: 18, weight: .light))
