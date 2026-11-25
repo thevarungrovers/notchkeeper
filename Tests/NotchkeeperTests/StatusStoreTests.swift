@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Testing
 @testable import Notchkeeper
@@ -337,6 +338,14 @@ import Testing
         #expect(Agent.name("codex") == "Codex")
         #expect(Agent.name(Agent.claudeCode) == "Claude Code")
         #expect(Agent.name("aider") == "aider")
+    }
+
+    @Test func badgePrefersTheAppIconThenTheSymbolThenTheName() {
+        let icon = NSImage(size: NSSize(width: 1, height: 1))
+        #expect(Agent.badge("codex", appIcon: { _ in icon }) == .appIcon(icon))
+        #expect(Agent.badge("codex", appIcon: { _ in nil }) == .symbol("curlybraces"))
+        #expect(Agent.badge(Agent.claudeCode, appIcon: { _ in nil }) == .symbol("sparkle"))
+        #expect(Agent.badge("aider", appIcon: { _ in nil }) == .label("aider"))
     }
 }
 

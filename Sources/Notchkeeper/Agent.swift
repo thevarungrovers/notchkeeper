@@ -7,16 +7,40 @@ enum Agent {
 
     struct Info {
         let name: String
+        /// The name on a text badge.
+        let shortName: String
         /// Apps of the same maker, whose icon stands for the agent when one
         /// is installed. Notchkeeper ships no logos of its own.
         let appBundleIDs: [String]
+        /// The SF Symbol that stands for the agent when none of its apps is.
+        let symbol: String
     }
 
     static let known: [String: Info] = [
-        claudeCode: Info(name: "Claude Code", appBundleIDs: ["com.anthropic.claudefordesktop"]),
-        "codex": Info(name: "Codex", appBundleIDs: ["com.openai.codex", "com.openai.chat"]),
-        "cursor": Info(name: "Cursor", appBundleIDs: ["com.todesktop.230313mzl4w4u92"]),
+        claudeCode: Info(name: "Claude Code", shortName: "Claude",
+                         appBundleIDs: ["com.anthropic.claudefordesktop"], symbol: "sparkle"),
+        "codex": Info(name: "Codex", shortName: "Codex",
+                      appBundleIDs: ["com.openai.codex", "com.openai.chat"], symbol: "curlybraces"),
+        "cursor": Info(name: "Cursor", shortName: "Cursor",
+                       appBundleIDs: ["com.todesktop.230313mzl4w4u92"], symbol: "cursorarrow.rays"),
     ]
+
+    /// How a session's agent is shown, best first: its app's icon, its
+    /// symbol, or its name as text.
+    enum Badge: Equatable {
+        case appIcon(NSImage)
+        case symbol(String)
+        case label(String)
+    }
+
+    static func badge(_ id: String, appIcon: (String) -> NSImage? = appIcon(_:)) -> Badge {
+        if let icon = appIcon(id) { return .appIcon(icon) }
+        if let symbol = known[id]?.symbol,
+           NSImage(systemSymbolName: symbol, accessibilityDescription: nil) != nil {
+            return .symbol(symbol)
+        }
+        return .label(known[id]?.shortName ?? id)
+    }
 
     /// The agent's ID as written in a status file, tidied; Claude Code when absent.
     static func id(from field: String?) -> String {
