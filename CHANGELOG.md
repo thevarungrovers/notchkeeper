@@ -3,6 +3,20 @@
 Notchkeeper uses [semantic versioning](https://semver.org): the middle number
 goes up for new features, the last number for fixes.
 
+## 0.17.0
+
+- **Codex and Cursor**: Settings → Agents has a card per agent (Claude
+  Code, Codex, Cursor) to connect, update or disconnect its hooks. The hook
+  script is shared and stays installed while any agent uses it.
+- When sessions come from more than one agent, each row shows which: the
+  icon of that agent's app when installed, otherwise its name.
+- Cursor's waits for approval show after 2 seconds; a long command that
+  needed no approval shows the same, as Cursor has no hook to tell them
+  apart.
+- A Cursor CLI session quit with Ctrl-C is removed once no `cursor-agent`
+  runs on its terminal.
+- Only failures show under an agent's card.
+
 ## 0.16.0
 
 - **"+N more"** under a session list that scrolls, counting the rows still
