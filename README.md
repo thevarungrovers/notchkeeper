@@ -68,7 +68,7 @@ optional and defaults to `ts`. `agent` names the coding agent: `claude-code`
 sessions from more than one agent are listed, each row shows which: the icon
 of that agent's app when it's installed on your Mac (Claude for Claude Code,
 ChatGPT or Codex for Codex, Cursor for Cursor), otherwise a system symbol
-(✦ `sparkle` for Claude Code, `curlybraces` for Codex, `cursorarrow.rays`
+(`asterisk` for Claude Code, `curlybraces` for Codex, `cursorarrow.rays`
 for Cursor), and for any other agent its name. Notchkeeper ships no logos;
 the icons come from the apps you have.
 

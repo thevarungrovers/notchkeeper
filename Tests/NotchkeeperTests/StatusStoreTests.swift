@@ -344,7 +344,7 @@ import Testing
         let icon = NSImage(size: NSSize(width: 1, height: 1))
         #expect(Agent.badge("codex", appIcon: { _ in icon }) == .appIcon(icon))
         #expect(Agent.badge("codex", appIcon: { _ in nil }) == .symbol("curlybraces"))
-        #expect(Agent.badge(Agent.claudeCode, appIcon: { _ in nil }) == .symbol("sparkle"))
+        #expect(Agent.badge(Agent.claudeCode, appIcon: { _ in nil }) == .symbol("asterisk"))
         #expect(Agent.badge("aider", appIcon: { _ in nil }) == .label("aider"))
     }
 }

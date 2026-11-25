@@ -18,7 +18,7 @@ enum Agent {
 
     static let known: [String: Info] = [
         claudeCode: Info(name: "Claude Code", shortName: "Claude",
-                         appBundleIDs: ["com.anthropic.claudefordesktop"], symbol: "sparkle"),
+                         appBundleIDs: ["com.anthropic.claudefordesktop"], symbol: "asterisk"),
         "codex": Info(name: "Codex", shortName: "Codex",
                       appBundleIDs: ["com.openai.codex", "com.openai.chat"], symbol: "curlybraces"),
         "cursor": Info(name: "Cursor", shortName: "Cursor",
