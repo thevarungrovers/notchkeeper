@@ -467,9 +467,10 @@ private struct AgentCard: View {
     }
 
     @ViewBuilder private var icon: some View {
-        if let image = Agent.appIcon(integration.agent) {
+        switch Agent.badge(integration.agent) {
+        case .appIcon(let image):
             Image(nsImage: image).resizable().interpolation(.high).frame(width: 30, height: 30)
-        } else {
+        case .label:
             Image(systemName: "terminal")
                 .font(.system(size: 18, weight: .light))
                 .foregroundStyle(.secondary)

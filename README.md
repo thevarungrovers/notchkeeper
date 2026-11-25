@@ -67,8 +67,9 @@ optional and defaults to `ts`. `agent` names the coding agent: `claude-code`
 (the default when it's missing), `codex`, `cursor`, or any other name. Once
 sessions from more than one agent are listed, each row shows which: the icon
 of that agent's app when it's installed on your Mac (Claude for Claude Code,
-ChatGPT or Codex for Codex, Cursor for Cursor), otherwise its name.
-Notchkeeper ships no logos; the icons come from the apps you have.
+ChatGPT or Codex for Codex, Cursor for Cursor), otherwise its name
+(Claude, Codex, Cursor, or the name in the file). Notchkeeper ships no logos;
+the icons come from the apps you have.
 
 The hook also records where the session runs, so clicking its row can jump
 back to it: `terminal_app` (the app's bundle identifier), `tty` (the terminal
