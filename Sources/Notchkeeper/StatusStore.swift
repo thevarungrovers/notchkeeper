@@ -90,9 +90,10 @@ final class StatusStore: ObservableObject {
     /// ...and only if its status file is at least this old, so a session that's
     /// just starting is never caught before its process shows up.
     static let minimumQuietTime: TimeInterval = 60
-    /// Cursor tells when it's about to use a tool, not when it asks you
-    /// first. Such a "pending" wait counts only once the tool hasn't started
-    /// for this long; an approved or allowed tool starts well within it.
+    /// Cursor tells when it's about to use a tool and when the tool is done,
+    /// not when it asks you first. Such a "pending" wait counts only once the
+    /// tool hasn't finished for this long, so quick allowed tools never show
+    /// it; a long one that needed no approval does.
     static let pendingGrace: TimeInterval = 2
 
     init(directory: URL = FileManager.default.homeDirectoryForCurrentUser

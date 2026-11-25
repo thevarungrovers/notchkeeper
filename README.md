@@ -138,10 +138,12 @@ change like Claude Code's:
   connecting or updating, type `/hooks` in Codex and trust Notchkeeper's.
   Notchkeeper doesn't touch Codex's `notify` setting.
 - **Cursor** has no hook for "waiting for your approval", only one for "about
-  to use a tool". So a tool that hasn't started 2 seconds after that turns
-  the session amber: the status file says `"pending": true`, and the app
-  shows it as working until then. An approved or allow-listed tool starts
-  well within that. Cursor waits for a reply to both hooks; the script
+  to use a tool" and "done with it". So a tool that hasn't finished 2
+  seconds after that turns the session amber: the status file says
+  `"pending": true`, and the app shows it as working until then. Quick
+  allow-listed tools never show it, but a long command that needed no
+  approval (a test run, a build) turns amber and plays the "needs you"
+  sound too; Cursor has no hook that would tell the two apart. Cursor waits for a reply to both hooks; the script
   answers `{"continue":true}` and `{}`, which leave every decision to Cursor
   and to you. With `cursor-agent -p`, Cursor sends no prompt or stop hooks,
   so such runs show as working until they end. A chat in the editor has no
