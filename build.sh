@@ -15,7 +15,12 @@ REPOSITORY="$(printf '%s' "$REMOTE" \
     | sed -E 's#\.git$##')"
 [ -n "$REPOSITORY" ] || REMOTE=""
 
-swift build -c release
+# Swift Build can pass two nonexistent Xcode search paths with standalone CLT.
+# Filter only those diagnostics until the CLT ships the fix (swift-build#1890).
+swift build -c release 2>&1 | awk '
+    /ld: warning: search path '\''\/Library\/Developer\/CommandLineTools\/Developer\/(usr\/lib|Library\/Frameworks)'\'' not found$/ { next }
+    { print; fflush() }
+'
 
 APP="build/Notchkeeper.app"
 rm -rf "$APP"

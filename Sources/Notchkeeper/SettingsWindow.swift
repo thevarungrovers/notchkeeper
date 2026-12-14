@@ -60,10 +60,10 @@ final class SettingsWindowController {
             .padding(20)
             .frame(width: SettingsLayout.width, alignment: .top)
             .fixedSize(horizontal: false, vertical: true)
-            .background(GeometryReader { geometry in
+            .background(GeometryReader { [weak tabs] geometry in
                 Color.clear
-                    .onAppear { [weak tabs] in tabs?.contentSizeChanged(geometry.size, at: index) }
-                    .onChange(of: geometry.size) { [weak tabs] _, size in
+                    .onAppear { tabs?.contentSizeChanged(geometry.size, at: index) }
+                    .onChange(of: geometry.size) { _, size in
                         tabs?.contentSizeChanged(size, at: index)
                     }
             })
