@@ -22,6 +22,20 @@ swift build -c release 2>&1 | awk '
     { print; fflush() }
 '
 
+# Build the Finder icon at both standard and Retina sizes from the source PNG.
+ICON_SOURCE="assets/AppIcon.png"
+ICON_DIR="$(mktemp -d)"
+trap 'rm -rf "$ICON_DIR"' EXIT
+ICONSET="$ICON_DIR/AppIcon.iconset"
+mkdir "$ICONSET"
+for SIZE in 16 32 128 256 512; do
+    PIXELS_2X=$((SIZE * 2))
+    sips -z "$SIZE" "$SIZE" "$ICON_SOURCE" --out "$ICONSET/icon_${SIZE}x${SIZE}.png" >/dev/null
+    sips -z "$PIXELS_2X" "$PIXELS_2X" "$ICON_SOURCE" \
+        --out "$ICONSET/icon_${SIZE}x${SIZE}@2x.png" >/dev/null
+done
+iconutil -c icns "$ICONSET" -o "$ICON_DIR/AppIcon.icns"
+
 APP="build/Notchkeeper.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS"
@@ -29,6 +43,7 @@ cp .build/release/Notchkeeper "$APP/Contents/MacOS/Notchkeeper"
 
 # The app installs these when you click Connect in Settings → Agents.
 mkdir -p "$APP/Contents/Resources"
+cp "$ICON_DIR/AppIcon.icns" "$APP/Contents/Resources/"
 cp hooks/notchkeeper-status.sh hooks/settings-snippet.json hooks/codex-hooks.json \
     hooks/cursor-hooks.json "$APP/Contents/Resources/"
 
@@ -45,6 +60,8 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <string>Notchkeeper</string>
     <key>CFBundleDisplayName</key>
     <string>Notchkeeper</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon.icns</string>
     <key>CFBundleExecutable</key>
     <string>Notchkeeper</string>
     <key>CFBundlePackageType</key>
